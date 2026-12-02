@@ -39,11 +39,26 @@ function assemble(pairs: FieldPair[], variant: SignatureVariant): string {
     .join(sep);
 }
 
+// Vendor hujjati: sign = SHA256( SHA256(A) + MD5(B) ) — ikki hex qator
+// ajratgichsiz, kichik harfda. Yakuniy bosqich alohida (offline test
+// hujjatdagi MD5(B) QIYMATINI to'g'ridan-to'g'ri bera olishi uchun).
+export function combineSign(sha256AHex: string, md5BHex: string): string {
+  return sha256(sha256AHex + md5BHex);
+}
+
 export function computeSign(aPairs: FieldPair[], bPairs: FieldPair[], variant: SignatureVariant): string {
   const a = sha256(assemble(aPairs, variant));
   const b = md5(assemble(bPairs, variant));
-  return sha256(a + b);
+  return combineSign(a, b);
 }
+
+// confirm = MD5("{id}:{hash}") — Balance'da id=cashdeskid, qolganlarida userid.
+export function cashdeskConfirm(id: string | number, hash: string): string {
+  return md5(`${id}:${hash}`);
+}
+
+// Offline test uchun (sof funksiyalar, tarmoqsiz).
+export const __test = { sha256, md5, assemble };
 
 // Diagnostika/hisobot uchun — imzo qurishda ishlatilgan xom (variantga
 // mos) A/B qatorlarini qaytaradi (chaqiruvchi bularni ko'rsatishdan
