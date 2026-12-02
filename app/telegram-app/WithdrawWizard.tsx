@@ -63,7 +63,9 @@ export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls }: { g
       });
       const d = await res.json();
       if (!res.ok || d.error) {
-        if (d.error === "not_configured") {
+        // Ism tekshirib bo'lmadi (sozlanmagan / kassa javob bermadi / javobda
+        // ism yo'q) — bloklamaymiz, ID ni qo'lda tasdiqlash oqimiga o'tamiz.
+        if (d.error === "not_configured" || d.error === "unavailable" || d.error === "no_name") {
           setConfirmId(true);
           return;
         }

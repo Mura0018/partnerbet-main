@@ -2,14 +2,18 @@ import { createAdminClient } from "@/lib/supabaseAdmin";
 import { matchCustomerName } from "@/lib/customers/nameMatch";
 
 export type NameCheckResult =
-  | { allowed: true }
-  | { allowed: false; reason: "full_name_required" }
-  | { allowed: false; reason: "name_mismatch" };
+  | { allowed: true; flagged?: boolean }
+  | { allowed: false; reason: "full_name_required" };
 
 // W1.4 — buyurtma yaratishdan OLDIN chaqiriladi (playerName cashdesk'dan
 // olingandan keyin). Operator override qo'yilgan mijoz uchun tekshiruv
-// butunlay o'tkazib yuboriladi (bir marta tasdiqlangach qayta-qayta
-// bloklanmasin).
+// butunlay o'tkazib yuboriladi.
+//
+// MUHIM (mahsulot qoidasi): ism mos kelmasligi buyurtmani RAD ETMAYDI.
+// Mijoz boshqa odamning (do'sti, qarindoshi) hisobini to'ldirishi oddiy va
+// ruxsat etilgan holat. Nomuvofiqlik faqat BELGI qo'yadi — name_mismatch_flags
+// (0091) ga yoziladi, /admin/customers da "Ism nomuvofiq" nishoni chiqadi,
+// operator kartasida ikkala ism yonma-yon ko'rinadi. Qaror operatorniki.
 export async function checkCustomerNameMatch(
   customerId: string,
   fullName: string | null,
@@ -37,18 +41,31 @@ export async function checkCustomerNameMatch(
   }
 
   if (result === "mismatched") {
+    // Belgi best-effort: xato bo'lsa ham buyurtma yaratilaveradi. Shu mijoz +
+    // hisob uchun kutilayotgan belgi allaqachon bo'lsa, takror yozilmaydi
+    // (har buyurtmada ro'yxat to'lib ketmasin).
     try {
-      await admin.from("name_mismatch_flags").insert({
-        customer_id: customerId,
-        registered_name: fullName ?? "",
-        player_name: playerName ?? "",
-        platform,
-        account_id: accountId,
-      });
+      const { data: existing } = await admin
+        .from("name_mismatch_flags")
+        .select("id")
+        .eq("customer_id", customerId)
+        .eq("account_id", accountId)
+        .eq("status", "pending")
+        .limit(1);
+      if (!existing || existing.length === 0) {
+        const { error } = await admin.from("name_mismatch_flags").insert({
+          customer_id: customerId,
+          registered_name: fullName ?? "",
+          player_name: playerName ?? "",
+          platform,
+          account_id: accountId,
+        });
+        if (error) console.warn("[nameCheck] belgi yozilmadi:", error.code, error.message);
+      }
     } catch {
-      /* audit best-effort — bloklash baribir amal qiladi */
+      /* belgi best-effort — buyurtma baribir yaratiladi */
     }
-    return { allowed: false, reason: "name_mismatch" };
+    return { allowed: true, flagged: true };
   }
 
   return { allowed: true };

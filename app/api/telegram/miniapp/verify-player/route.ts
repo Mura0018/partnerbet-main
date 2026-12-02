@@ -3,6 +3,7 @@ import { getApiCredential } from "@/lib/auth/apiCredentials";
 import { resolveMiniApp } from "@/lib/telegram/resolveMiniApp";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { findCashdeskPlayer, isCashdeskConfigured } from "@/lib/cashdesk/client";
+import { extractPlayerFields, responseKeys } from "@/lib/cashdesk/playerFields";
 import { checkAndRecordRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
@@ -30,7 +31,18 @@ export async function POST(req: NextRequest) {
   if (!configured) return NextResponse.json({ error: "not_configured" });
 
   const lookup = await findCashdeskPlayer(String(accountId).trim());
-  if (!lookup.ok) return NextResponse.json({ error: "not_found" });
+  if (!lookup.ok) {
+    // Tarmoq/kalit muammosi "ID topilmadi" emas — mijozga boshqa ogohlantirish.
+    const unavailable = lookup.error === "not_configured" || lookup.error === "network_error" || lookup.error === "request_failed";
+    if (unavailable) console.warn("[verify-player] ism qidiruvi bajarilmadi:", lookup.error);
+    return NextResponse.json({ error: unavailable ? "unavailable" : "not_found" });
+  }
 
-  return NextResponse.json({ playerName: lookup.data.name });
+  // Javob kalitlari PascalCase (`Name`) — avval faqat `name` o'qilardi.
+  const { name } = extractPlayerFields(lookup.data);
+  if (!name) {
+    console.warn("[verify-player] Users javobida ism yo'q, kalitlar:", responseKeys(lookup.data));
+    return NextResponse.json({ error: "no_name" });
+  }
+  return NextResponse.json({ playerName: name });
 }
