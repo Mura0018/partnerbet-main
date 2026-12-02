@@ -43,13 +43,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const d = await diagnoseCashdeskUser(creds, userId, variant);
 
-  // Jurnal: kind CHECK (0094) hozircha faqat balance_test/dry_run'ni biladi.
-  // Avval 'users_test' bilan urinadi; constraint rad etsa — 'balance_test' +
-  // response.method='users' (migratsiyasiz; constraint kengaytirilsa avtomatik
-  // 'users_test' yoziladi).
+  // Jurnal: o'z turi 'users_test' (0107 CHECK'ni kengaytiradi).
   const admin = createAdminClient();
   const response = {
-    method: "users",
     userIdLast4: userId.slice(-4),
     found: !!d.name,
     currencyId: d.currencyId,
@@ -68,8 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     requested_by: check.userId,
   };
   try {
-    const { error } = await admin.from("cashdesk_diagnostic_log").insert({ ...row, kind: "users_test" });
-    if (error) await admin.from("cashdesk_diagnostic_log").insert({ ...row, kind: "balance_test" });
+    await admin.from("cashdesk_diagnostic_log").insert({ ...row, kind: "users_test" });
   } catch {
     /* qayd best-effort — natijani ko'rsatishni bloklamaydi */
   }
