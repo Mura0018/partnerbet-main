@@ -100,6 +100,8 @@ export async function POST(req: NextRequest) {
   // W1.4: mijozning ro'yxatdan o'tgan ismi bilan cashdesk'dan kelgan
   // player_name'ni yumshoq solishtiramiz. playerName topilmagan bo'lsa
   // (cashdesk sozlanmagan/tarmoq xatosi) solishtirish umuman bo'lmaydi.
+  // Ism mos kelmasa buyurtma RAD ETILMAYDI — faqat belgi qo'yiladi
+  // (nameCheckGate.ts); rad faqat full_name umuman kiritilmaganda.
   if (playerName) {
     const nameCheck = await checkCustomerNameMatch(customer.id, customer.full_name, playerName, String(platform).trim(), String(accountId).trim());
     if (!nameCheck.allowed) {

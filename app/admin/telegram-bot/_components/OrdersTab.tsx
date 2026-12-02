@@ -11,6 +11,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useHistoryNav } from "@/lib/nav/useHistoryNav";
 import { Appear, useDelayedFlag } from "@/lib/ui/appear";
 import { startTimeout } from "@/lib/net/timeout";
+import { matchCustomerName } from "@/lib/customers/nameMatch";
 import { useVoiceRecorder, blobToBase64, formatDuration } from "@/lib/audio/useVoiceRecorder";
 import { LuxuryCard } from "@/lib/ui/LuxuryCard";
 import { chatThemeGradient } from "@/lib/ui/chatThemes";
@@ -474,6 +475,28 @@ function ResolveModal({ order, operatorNames, isSuperAdmin, currentUserId, onClo
               </>
             )}
           </div>
+
+          {/* Ism nomuvofiqligi — to'siq emas, faqat belgi. Mijoz boshqa
+              odamning hisobini to'ldirayotgan bo'lishi mumkin; qaror operatorniki. */}
+          {matchCustomerName(order.customers?.full_name, order.player_name) === "mismatched" && (
+            <div className="rounded-lg border border-[#F4C76A]/30 bg-[#F4C76A]/10 px-3 py-2.5 mb-3">
+              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#F4C76A] mb-2">
+                <AlertCircle size={14} className="shrink-0" />
+                {t("ord.nameMismatchTitle")}
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[12px]">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-muted uppercase tracking-wide">{t("ord.nameRegistered")}</div>
+                  <div className="font-semibold break-words">{order.customers?.full_name}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] text-muted uppercase tracking-wide">{t("ord.namePlatform")}</div>
+                  <div className="font-semibold break-words">{order.player_name}</div>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted mt-2">{t("ord.nameMismatchHint")}</p>
+            </div>
+          )}
 
           {order.type === "topup" && (
             <div className="mb-3 rounded-lg bg-accent/10 border border-accent/25 px-3 py-2.5">
