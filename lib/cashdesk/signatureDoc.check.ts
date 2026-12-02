@@ -13,7 +13,7 @@
 //  shuning uchun testda matn emas, aynan shu qiymat ishlatiladi.
 // =====================================================================
 import * as assert from "node:assert/strict";
-import { cashdeskConfirm, combineSign, __test } from "./signatureVariants";
+import { cashdeskConfirm, combineSign, cashdeskUserAPairs, __test } from "./signatureVariants";
 
 const DOC_HASH = "fhd.ncbf9hf2ythr";
 
@@ -55,15 +55,18 @@ export function runSignatureDocChecks(): string[] {
     "userid=76&cashierpass=P&hash=H"
   ); // Users B
 
-  // ---- MA'LUM TAFOVUT (tuzatish tasdiqlanmaguncha OGOHLANTIRISH, xato emas) ----
-  // lib/cashdesk/client.ts Deposit/Payout A qatorida kalit "UserId" (katta
-  // harflar), hujjatda "userid". Shu bilan imzo hujjat misolidan farq qiladi.
-  const codeA = __test.assemble([["hash", DOC_HASH], ["lng", "ru"], ["UserId", "76"]], 1);
-  if (__test.sha256(codeA) !== shaA) {
-    warnings.push(
-      'Deposit/Payout A: kodda "UserId", hujjatda "userid" — imzo hujjat misoliga mos KELMAYDI (lib/cashdesk/client.ts).'
-    );
-  }
+  // ---- Deposit/Payout A — KODNING HAQIQIY qatori (QAT'IY) ----
+  // lib/cashdesk/client.ts Deposit va Payout A juftliklarini aynan
+  // cashdeskUserAPairs'dan oladi. Hujjat misoliga mos kelmasa test yiqiladi
+  // va build to'xtaydi (avval "UserId" tafovuti faqat ogohlantirish edi).
+  const codeA = __test.assemble(cashdeskUserAPairs(DOC_HASH, "ru", "76"), 1);
+  assert.equal(codeA, "hash=fhd.ncbf9hf2ythr&lng=ru&userid=76", "Deposit/Payout A qatori hujjatga mos emas");
+  assert.equal(__test.sha256(codeA), shaA, "Deposit/Payout A SHA256 hujjat misoliga mos emas");
+  assert.equal(
+    combineSign(__test.sha256(codeA), "cc8123f763fec8ca3624304756dd9991"),
+    "2ef2aa7bdb3f2c54351a144cd8fd0869f468d7e261225bfab9792befa7bd272e",
+    "Deposit/Payout yakuniy imzosi hujjat misoliga mos emas"
+  );
 
   return warnings;
 }
