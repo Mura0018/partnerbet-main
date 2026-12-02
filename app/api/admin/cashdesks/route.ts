@@ -16,13 +16,21 @@ export async function GET() {
 
   const admin = createAdminClient();
   const cashdesks = await listCashdesks();
-  const { data: operators } = await admin
+  // profiles'da `email` ustuni YO'Q — avval so'ralgani uchun so'rov jim xato
+  // berib, "kassa egasi" ro'yxati bo'sh qaytardi. email: null (UI mos qoladi).
+  const { data: operatorRows, error: opErr } = await admin
     .from("profiles")
-    .select("id, full_name, email")
+    .select("id, full_name, display_name")
     .eq("is_active", true)
     .order("full_name", { ascending: true });
+  if (opErr) console.error("[cashdesks] operatorlar ro'yxati yiqildi:", opErr.code, opErr.message);
+  const operators = ((operatorRows ?? []) as { id: string; full_name: string | null; display_name: string | null }[]).map((o) => ({
+    id: o.id,
+    full_name: o.full_name || o.display_name,
+    email: null as string | null,
+  }));
 
-  return NextResponse.json({ cashdesks, operators: operators ?? [] });
+  return NextResponse.json({ cashdesks, operators });
 }
 
 // Yangi kassa. pass va hash SHIFRLANIB saqlanadi (encryptSecret).

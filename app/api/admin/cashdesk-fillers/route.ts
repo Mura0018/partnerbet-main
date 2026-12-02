@@ -21,11 +21,13 @@ async function guard() {
   return { error: null };
 }
 
+// profiles jadvalida `email` ustuni YO'Q (email auth.users'da) — avval shu
+// ustun so'ralgani uchun PostgREST "column does not exist" qaytarib, GET har
+// safar jim 500 berardi. Ism display_name / full_name'dan olinadi.
 type CandidateRow = {
   id: string;
   full_name: string | null;
   display_name: string | null;
-  email: string | null;
   telegram_chat_id: number | null;
   notify_cashdesk_low?: boolean | null;
   roles: { key: string } | null;
@@ -36,7 +38,7 @@ async function loadCandidates(admin: SupabaseClient): Promise<CandidateRow[]> {
   if (roleIds.length === 0) return [];
   const { data, error } = await admin
     .from("profiles")
-    .select("id, full_name, display_name, email, telegram_chat_id, notify_cashdesk_low, roles(key)")
+    .select("id, full_name, display_name, telegram_chat_id, notify_cashdesk_low, roles(key)")
     .in("role_id", roleIds)
     .eq("is_active", true)
     .order("full_name", { ascending: true });
@@ -58,15 +60,18 @@ export async function GET() {
     return NextResponse.json({
       candidates: candidates.map((c) => ({
         id: c.id,
-        name: c.display_name || c.full_name || c.email || "—",
+        name: c.display_name || c.full_name || "—",
         roleKey: c.roles?.key ?? null,
         hasTelegram: c.telegram_chat_id != null,
         notifyOn: c.notify_cashdesk_low !== false,
       })),
       assignments: rows ?? [],
     });
-  } catch {
-    return NextResponse.json({ error: "load_failed" }, { status: 500 });
+  } catch (e) {
+    // Sabab log'ga (faqat kod/xabar — maxfiy ma'lumot yo'q), javobda aniq kod.
+    const err = e as { code?: string; message?: string };
+    console.error("[cashdesk-fillers] GET yiqildi:", err?.code ?? "unknown", err?.message ?? "");
+    return NextResponse.json({ error: "load_failed", code: err?.code ?? null }, { status: 500 });
   }
 }
 

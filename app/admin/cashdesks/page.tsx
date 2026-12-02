@@ -87,13 +87,17 @@ export default function CashdesksManager() {
   const [fillerDeskId, setFillerDeskId] = useState<string | null>(null);
   const [fillerBusy, setFillerBusy] = useState(false);
 
+  // Yuklanmasa sahifa ishlayveradi: bo'lim bo'sh ko'rinadi va qisqa xabar chiqadi.
+  const [fillersError, setFillersError] = useState(false);
   const loadFillers = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/cashdesk-fillers", { cache: "no-store" });
-      if (!res.ok) { setFillers(null); return; }
+      if (!res.ok) { setFillers(null); setFillersError(true); return; }
       setFillers((await res.json()) as FillerData);
+      setFillersError(false);
     } catch {
       setFillers(null);
+      setFillersError(true);
     }
   }, []);
 
@@ -448,6 +452,16 @@ export default function CashdesksManager() {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {fillersError && (
+        <div className="mt-6 border border-subtle rounded-2xl p-4 md:p-5">
+          <div className="flex items-center gap-2 mb-1">
+            <Users size={17} className="text-[#1CE0C3]" />
+            <h2 className="text-white font-semibold text-sm">{t("csh.fillersSummary")}</h2>
+          </div>
+          <p className="text-[12px] text-white/50">{t("csh.fillersLoadFailed")}</p>
         </div>
       )}
 
