@@ -8,20 +8,22 @@ type RailOrder = {
   status: "pending" | "completed" | "rejected";
   operator_name?: string | null;
   created_at: string;
-  // order_confirmations'da shu buyurtma uchun haqiqiy tasdiq (confirmed=true) bormi.
+  // order_confirmations'da haqiqiy tasdiq bormi. Rail endi uni ishlatmaydi
+  // (completed hammasini yoqadi) — maydon API mosligi uchun qoldirildi.
   payment_confirmed?: boolean;
 };
 
 // 4 bekatli pul yo'li:
 //   1 Yuborildi            : pending & operator yo'q
 //   2 Operator qabul qildi  : pending & operator bor
-//   3 To'lov tasdiqlandi    : order_confirmations'da HAQIQIY tasdiq (confirmed=true)
+//   3 To'lov tasdiqlandi    : completed (yakuniy holat oldingi bekatlarni to'ldiradi)
 //   4 1xbet hisobingizda    : completed
 //   rejected                : qizil "Rad etildi"
-// Tasdiq ixtiyoriy — yozuv bo'lmasa, 3-bekat YONMAYDI (ko'rsatilmaydi) va
-// buyurtma tugallangan bo'lsa rail 2-bekatdan to'g'ridan-to'g'ri 4-bekatga
-// o'tadi. Pul yo'li (fill chizig'i) baribir 100% ga to'ladi — buyurtma
-// haqiqatan tugallangan, faqat 3-bekatning o'zi dalilsiz qolgan.
+// Yakuniy holat (completed) — undan oldingi BARCHA bekatlar yonadi:
+// buyurtma tugallangan bo'lsa to'lov ham albatta tasdiqlangan. Eski
+// buyurtmalarda order_confirmations yozuvi bo'lmasligi mumkin — avval shu
+// sabab 3-bekat o'chiq qolib, mijozga "to'lov tasdiqlanmagan" kabi ko'rinardi.
+// Oraliq holat (pending) ketma-ketligi o'zgarmagan.
 export function MoneyRail({ order }: { order: RailOrder }) {
   const { t } = useLocale();
   const [elapsed, setElapsed] = useState("");
@@ -29,9 +31,8 @@ export function MoneyRail({ order }: { order: RailOrder }) {
   const rejected = order.status === "rejected";
   const completed = order.status === "completed";
   const hasOp = !!order.operator_name;
-  const paymentConfirmed = !!order.payment_confirmed;
   const lit: boolean[] = completed
-    ? [true, true, paymentConfirmed, true]
+    ? [true, true, true, true]
     : hasOp
     ? [true, true, false, false]
     : [true, false, false, false];
