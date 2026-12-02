@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { normalizeCardCode } from "@/lib/cards/generateCode";
 import { findCashdeskPlayer } from "@/lib/cashdesk/client";
+import { extractPlayerFields } from "@/lib/cashdesk/playerFields";
 import { loadCustomerPayload } from "@/lib/customers/cashierPayload";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
     let name: string | null = null;
     try {
       const res = await findCashdeskPlayer(pid);
-      if (res.ok) name = String(res.data.name ?? "").trim() || null;
+      if (res.ok) name = extractPlayerFields(res.data).name;
     } catch {
       /* API xato -> name null */
     }

@@ -10,6 +10,7 @@ import { checkCustomerNameMatch } from "@/lib/customers/nameCheckGate";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { checkAndRecordRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { findCashdeskPlayer } from "@/lib/cashdesk/client";
+import { extractPlayerFields, responseKeys } from "@/lib/cashdesk/playerFields";
 import { resolveOrderCashdesk } from "@/lib/cashdesk/pickCashdesk";
 import { getSlaMinutes } from "@/lib/cashdesk/sla";
 import { getTimezone, startOfDayInTimezone } from "@/lib/site/timezone";
@@ -83,8 +84,15 @@ export async function POST(req: NextRequest) {
   let currencyId: string | null = null;
   const lookup = await findCashdeskPlayer(String(accountId).trim());
   if (lookup.ok) {
-    playerName = lookup.data.name ?? null;
-    currencyId = lookup.data.currencyId != null ? String(lookup.data.currencyId) : null;
+    // Javob kalitlari PascalCase (`Name`, `CurrencyId`) — faqat `name`
+    // o'qilgani uchun ism doim null yozilardi (playerFields.ts).
+    const fields = extractPlayerFields(lookup.data);
+    playerName = fields.name;
+    currencyId = fields.currencyId;
+    if (!playerName) console.warn("[miniapp/orders] Users javobida ism yo'q, kalitlar:", responseKeys(lookup.data));
+  } else if (lookup.error === "not_configured" || lookup.error === "network_error" || lookup.error === "request_failed") {
+    // Buyurtma bloklanmaydi (eski xatti-harakat), lekin sabab endi jim qolmaydi.
+    console.warn("[miniapp/orders] ism qidiruvi bajarilmadi:", lookup.error);
   } else if (lookup.error !== "not_configured" && lookup.error !== "network_error" && lookup.error !== "request_failed") {
     return NextResponse.json({ error: "player_not_found" }, { status: 404 });
   }

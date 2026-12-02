@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { findCashdeskPlayer } from "@/lib/cashdesk/client";
+import { extractPlayerFields } from "@/lib/cashdesk/playerFields";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,9 @@ export async function GET(req: NextRequest) {
   try {
     const res = await findCashdeskPlayer(pid);
     if (!res.ok) return NextResponse.json({ ok: false, error: res.error });
-    const name = String(res.data.name ?? "").trim();
+    const { name, currencyId } = extractPlayerFields(res.data);
     if (!name) return NextResponse.json({ ok: false, error: "no_name" });
-    return NextResponse.json({ ok: true, name, currencyId: res.data.currencyId != null ? String(res.data.currencyId) : null });
+    return NextResponse.json({ ok: true, name, currencyId });
   } catch {
     return NextResponse.json({ ok: false, error: "network_error" });
   }

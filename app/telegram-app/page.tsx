@@ -280,11 +280,15 @@ function AccountIdVerifyField({
   const [verifiedName, setVerifiedName] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // Ism tekshirib bo'lmadi (kassa javob bermadi / javobda ism yo'q) — bu
+  // "ID topilmadi" emas, mijozga alohida, jim qolmaydigan ogohlantirish.
+  const [nameUnavailable, setNameUnavailable] = useState(false);
 
   const verify = async () => {
     if (!accountId.trim()) return;
     setVerifying(true);
     setNotFound(false);
+    setNameUnavailable(false);
     try {
       const res = await fetch("/api/telegram/miniapp/verify-player", {
         method: "POST",
@@ -295,11 +299,13 @@ function AccountIdVerifyField({
       if (data.playerName) {
         setVerifiedName(data.playerName);
         setFlipped(true);
-      } else {
+      } else if (data.error === "not_found") {
         setNotFound(true);
+      } else {
+        setNameUnavailable(true);
       }
     } catch {
-      setNotFound(true);
+      setNameUnavailable(true);
     } finally {
       setVerifying(false);
     }
@@ -318,7 +324,7 @@ function AccountIdVerifyField({
               className={`${inputCls} flex-1`}
               placeholder={t("tg.accIdPh")}
               value={accountId}
-              onChange={(e) => { setAccountId(e.target.value); setNotFound(false); }}
+              onChange={(e) => { setAccountId(e.target.value); setNotFound(false); setNameUnavailable(false); }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); verify(); } }}
             />
             <button
@@ -349,6 +355,9 @@ function AccountIdVerifyField({
       </div>
       {notFound && (
         <p className="text-[11px] text-[#F4C76A] mt-1.5">{t("tg.idNotFound")}</p>
+      )}
+      {nameUnavailable && (
+        <p className="text-[11px] text-[#F4C76A] mt-1.5">{t("tg.nameUnavailable")}</p>
       )}
     </div>
   );
