@@ -71,7 +71,7 @@ export const dictionaries = {
     ord: {
       cdBalance: "Kassa balansi:", limitLabel: "Limit:",
       topup: "Hisob to'ldirish", withdraw: "Pul yechish",
-      receiptLoading: "Chek yuklanmoqda…", receiptFailed: "Chekni yuklab bo'lmadi.",
+      receiptLoading: "Chek yuklanmoqda…", receiptFailed: "Chekni yuklab bo'lmadi.", receiptImgFailed: "Chek rasmi ochilmadi (fayl buzilgan yoki havola muddati o'tgan).", receiptRetry: "Qayta urinish", receiptZoomIn: "Kattalashtirish", receiptZoomOut: "Kichraytirish", receiptClose: "Yopish",
       phoneConfirm: "Telefon tasdiqi", amount: "Summa", receivedQ: "so'm — mijoz qabul qildimi?",
       noteOptional: "Izoh (ixtiyoriy)", yesReceived: "✅ Ha — qabul qilindi", no: "❌ Yo'q",
       yesShort: "Ha", noShort: "Yo'q", operator: "Operator",
@@ -839,7 +839,7 @@ export const dictionaries = {
     ord: {
       cdBalance: "Баланс кассы:", limitLabel: "Лимит:",
       topup: "Пополнение счёта", withdraw: "Вывод средств",
-      receiptLoading: "Загрузка чека…", receiptFailed: "Не удалось загрузить чек.",
+      receiptLoading: "Загрузка чека…", receiptFailed: "Не удалось загрузить чек.", receiptImgFailed: "Изображение чека не открылось (файл повреждён или срок ссылки истёк).", receiptRetry: "Повторить", receiptZoomIn: "Увеличить", receiptZoomOut: "Уменьшить", receiptClose: "Закрыть",
       phoneConfirm: "Телефонное подтверждение", amount: "Сумма", receivedQ: "сум — клиент получил?",
       noteOptional: "Комментарий (необязательно)", yesReceived: "✅ Да — получено", no: "❌ Нет",
       yesShort: "Да", noShort: "Нет", operator: "Оператор",
