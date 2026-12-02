@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { getDefaultCashdeskCreds, type Creds } from "@/lib/cashdesk/store";
-import { computeSign, debugAB, cashdeskConfirm, type SignatureVariant } from "@/lib/cashdesk/signatureVariants";
+import { computeSign, debugAB, cashdeskConfirm, cashdeskUserAPairs, type SignatureVariant } from "@/lib/cashdesk/signatureVariants";
 import { getCashdeskSignatureSettings } from "@/lib/cashdesk/signatureSettings";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { startTimeout } from "@/lib/net/timeout";
@@ -285,7 +285,8 @@ export async function cashdeskDeposit(
   if (!creds) return { ok: false, error: "not_configured" };
 
   const settings = await getCashdeskSignatureSettings();
-  const aPairs: [string, string][] = [["hash", creds.hash], ["lng", LNG], ["UserId", userId]];
+  // A = hash&lng&userid (kichik harf, vendor hujjati) — cashdeskUserAPairs.
+  const aPairs = cashdeskUserAPairs(creds.hash, LNG, userId);
   const bPairs: [string, string][] = [["summa", String(summa)], ["cashierpass", creds.pass], ["cashdeskid", creds.cashdeskId]];
   const sign = computeSign(aPairs, bPairs, settings.variant);
   const confirm = confirmFor(userId, creds.hash);
@@ -318,7 +319,8 @@ export async function cashdeskPayout(
   if (!creds) return { ok: false, error: "not_configured" };
 
   const settings = await getCashdeskSignatureSettings();
-  const aPairs: [string, string][] = [["hash", creds.hash], ["lng", LNG], ["UserId", userId]];
+  // A = hash&lng&userid (kichik harf, vendor hujjati) — cashdeskUserAPairs.
+  const aPairs = cashdeskUserAPairs(creds.hash, LNG, userId);
   const bPairs: [string, string][] = [["code", code], ["cashierpass", creds.pass], ["cashdeskid", creds.cashdeskId]];
   const sign = computeSign(aPairs, bPairs, settings.variant);
   const confirm = confirmFor(userId, creds.hash);

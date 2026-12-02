@@ -57,6 +57,16 @@ export function cashdeskConfirm(id: string | number, hash: string): string {
   return md5(`${id}:${hash}`);
 }
 
+// Deposit va Payout imzosining A qatori (vendor hujjati):
+//   A = hash={hash}&lng={lng}&userid={userid}
+// Kalit KICHIK harfda "userid" — hujjatning rasmiy misoli
+// SHA256("hash=fhd.ncbf9hf2ythr&lng=ru&userid=76") shuni tasdiqlaydi
+// (avval kodda "UserId" edi). Ikkala metod shu yerdan oladi; offline test
+// (signatureDoc.check.ts) aynan shu funksiyani qat'iy tekshiradi.
+export function cashdeskUserAPairs(hash: string, lng: string, userId: string): FieldPair[] {
+  return [["hash", hash], ["lng", lng], ["userid", userId]];
+}
+
 // Offline test uchun (sof funksiyalar, tarmoqsiz).
 export const __test = { sha256, md5, assemble };
 
