@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { getDefaultCashdeskCreds, type Creds } from "@/lib/cashdesk/store";
-import { computeSign, debugAB, type SignatureVariant } from "@/lib/cashdesk/signatureVariants";
+import { computeSign, debugAB, cashdeskConfirm, cashdeskUserAPairs, type SignatureVariant } from "@/lib/cashdesk/signatureVariants";
 import { getCashdeskSignatureSettings } from "@/lib/cashdesk/signatureSettings";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { startTimeout } from "@/lib/net/timeout";
@@ -38,8 +38,9 @@ function sha256(input: string): string {
 function md5(input: string): string {
   return crypto.createHash("md5").update(input).digest("hex");
 }
+// Formula signatureVariants.cashdeskConfirm'da (offline test bilan qoplangan) — aynan md5(`${id}:${hash}`).
 function confirmFor(id: string | number, hash: string): string {
-  return md5(`${id}:${hash}`);
+  return cashdeskConfirm(id, hash);
 }
 // W3.3: UTC siljishi bilan (dt qaysi vaqt mintaqasida yuborilishi —
 // birinchi gumondor, server o'z vaqtiga yaqinlikni tekshirishi mumkin).
@@ -163,6 +164,68 @@ export async function diagnoseCashdeskBalance(
   }
 }
 
+export type UserDiagnosis = {
+  httpStatus: number | null;
+  networkError: boolean;
+  // Faqat muvaffaqiyatli javobda (2xx) — o'yinchi ismi va valyuta kodi.
+  name: string | null;
+  currencyId: number | null;
+  aMasked: string;
+  bMasked: string;
+  maskedHash: string;
+  maskedPass: string;
+};
+
+// Imzo diagnostikasi — "Поиск игрока" (Users). FAQAT o'qish, pul
+// harakatlanmaydi. findCashdeskPlayer bilan AYNAN bir xil A/B, confirm va
+// URL (vendor hujjati):
+//   A = hash={hash}&userid={userid}&cashdeskid={cashdeskid}
+//   B = userid={userid}&cashierpass={cashierpass}&hash={hash}
+//   confirm = MD5("{userid}:{hash}")
+//   GET /Users/{userid}?confirm={confirm}&cashdeskId={cashdeskid}
+// Xom HTTP kodi kerak bo'lgani uchun call() emas, alohida fetch (Balance
+// diagnostikasi naqshi). Javobdan FAQAT ism va valyuta kodi olinadi;
+// hash/cashierpass faqat oxirgi 4 belgi bilan niqoblanadi.
+export async function diagnoseCashdeskUser(
+  creds: Creds,
+  userId: string,
+  variant: SignatureVariant
+): Promise<UserDiagnosis> {
+  const aPairs: [string, string][] = [["hash", creds.hash], ["userid", userId], ["cashdeskid", creds.cashdeskId]];
+  const bPairs: [string, string][] = [["userid", userId], ["cashierpass", creds.pass], ["hash", creds.hash]];
+  const sign = computeSign(aPairs, bPairs, variant);
+  const confirm = confirmFor(userId, creds.hash);
+  const url = `${BASE_URL}/Users/${encodeURIComponent(userId)}?confirm=${confirm}&cashdeskId=${encodeURIComponent(creds.cashdeskId)}`;
+
+  const maskedHash = maskSecret(creds.hash);
+  const maskedPass = maskSecret(creds.pass);
+  const { a: aMasked, b: bMasked } = debugAB(
+    [["hash", maskedHash], ["userid", userId], ["cashdeskid", creds.cashdeskId]],
+    [["userid", userId], ["cashierpass", maskedPass], ["hash", maskedHash]],
+    variant
+  );
+
+  const tmo = startTimeout(8000);
+  try {
+    const res = await fetch(url, { headers: { sign, login: creds.login, "Content-Type": "application/json" }, signal: tmo.signal });
+    const data = await res.json().catch(() => null);
+    const ok = res.ok && data && !(typeof data.success === "boolean" && !data.success);
+    const nameRaw = ok ? (data.name ?? data.Name ?? null) : null;
+    const curRaw = ok ? (data.currencyId ?? data.CurrencyId ?? null) : null;
+    return {
+      httpStatus: res.status,
+      networkError: false,
+      name: typeof nameRaw === "string" ? nameRaw : null,
+      currencyId: curRaw != null && Number.isFinite(Number(curRaw)) ? Number(curRaw) : null,
+      aMasked, bMasked, maskedHash, maskedPass,
+    };
+  } catch {
+    return { httpStatus: null, networkError: true, name: null, currencyId: null, aMasked, bMasked, maskedHash, maskedPass };
+  } finally {
+    tmo.clear();
+  }
+}
+
 export async function findCashdeskPlayer(
   userId: string,
   cd?: Creds
@@ -222,7 +285,8 @@ export async function cashdeskDeposit(
   if (!creds) return { ok: false, error: "not_configured" };
 
   const settings = await getCashdeskSignatureSettings();
-  const aPairs: [string, string][] = [["hash", creds.hash], ["lng", LNG], ["UserId", userId]];
+  // A = hash&lng&userid (kichik harf, vendor hujjati) — cashdeskUserAPairs.
+  const aPairs = cashdeskUserAPairs(creds.hash, LNG, userId);
   const bPairs: [string, string][] = [["summa", String(summa)], ["cashierpass", creds.pass], ["cashdeskid", creds.cashdeskId]];
   const sign = computeSign(aPairs, bPairs, settings.variant);
   const confirm = confirmFor(userId, creds.hash);
@@ -255,7 +319,8 @@ export async function cashdeskPayout(
   if (!creds) return { ok: false, error: "not_configured" };
 
   const settings = await getCashdeskSignatureSettings();
-  const aPairs: [string, string][] = [["hash", creds.hash], ["lng", LNG], ["UserId", userId]];
+  // A = hash&lng&userid (kichik harf, vendor hujjati) — cashdeskUserAPairs.
+  const aPairs = cashdeskUserAPairs(creds.hash, LNG, userId);
   const bPairs: [string, string][] = [["code", code], ["cashierpass", creds.pass], ["cashdeskid", creds.cashdeskId]];
   const sign = computeSign(aPairs, bPairs, settings.variant);
   const confirm = confirmFor(userId, creds.hash);

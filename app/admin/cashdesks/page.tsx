@@ -136,6 +136,45 @@ export default function CashdesksManager() {
   const [diagError, setDiagError] = useState("");
   const [diagRows, setDiagRows] = useState<DiagRow[]>([]);
 
+  // 2-sinov: "Поиск игрока" (Users) — faqat o'qish; kassa/variant tanlovi umumiy.
+  const [diagUserId, setDiagUserId] = useState("");
+  const [diagUserRows, setDiagUserRows] = useState<
+    { userIdLast4: string; variant: number; httpStatus: number | null; networkError: boolean; name: string | null; currencyId: number | null }[]
+  >([]);
+
+  const diagTestUser = async () => {
+    setDiagError("");
+    if (!diagCashdeskId) { setDiagError(t("csh.diagPickCashdesk")); return; }
+    const uid = diagUserId.trim();
+    if (!/^\d{1,20}$/.test(uid)) { setDiagError(t("csh.diagUserIdInvalid")); return; }
+    setDiagBusy(true);
+    try {
+      const res = await fetch(`/api/admin/cashdesks/${diagCashdeskId}/diagnose-users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: uid, variant: diagVariant }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDiagError(
+          data.error === "rate_limited" ? t("csh.diagRateLimited")
+          : data.error === "not_found_or_inactive" ? t("csh.diagNotFound")
+          : data.error === "invalid_user_id" ? t("csh.diagUserIdInvalid")
+          : t("csh.diagFailed")
+        );
+        return;
+      }
+      setDiagUserRows((r) => [
+        { userIdLast4: uid.slice(-4), variant: data.variant, httpStatus: data.httpStatus, networkError: !!data.networkError, name: data.name ?? null, currencyId: data.currencyId ?? null },
+        ...r,
+      ]);
+    } catch {
+      setDiagError(t("csh.diagFailed"));
+    } finally {
+      setDiagBusy(false);
+    }
+  };
+
   const runDiagnose = async (variant: number, dtOffsetHours: number) => {
     if (!diagCashdeskId) { setDiagError("Avval kassani tanlang."); return null; }
     try {
@@ -530,7 +569,55 @@ export default function CashdesksManager() {
               3 ta vaqt mintaqasini birdan sinash (1-variant)
             </button>
           </div>
+          {/* 2-sinov: "Поиск игрока" (Users) — faqat o'qish, pul harakatlanmaydi. */}
+          <div className="border-t border-subtle pt-3 mb-3">
+            <p className="text-[12px] text-white/70 font-medium mb-1">{t("csh.diagUsersTitle")}</p>
+            <p className="text-[11px] text-white/40 mb-2 leading-relaxed">{t("csh.diagUsersHint")}</p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                className={inp}
+                inputMode="numeric"
+                value={diagUserId}
+                onChange={(e) => setDiagUserId(e.target.value.replace(/\D/g, "").slice(0, 20))}
+                placeholder={t("csh.diagUserIdPh")}
+              />
+              <button onClick={diagTestUser} disabled={diagBusy || !diagCashdeskId || !diagUserId}
+                className="shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-white/10 text-white hover:bg-white/15 disabled:opacity-50">
+                {diagBusy ? <Loader2 size={15} className="animate-spin" /> : null} {t("csh.diagUsersBtn")}
+              </button>
+            </div>
+          </div>
           {diagError && <p className="text-[12px] text-[#FF6B85] mb-3">{diagError}</p>}
+          {diagUserRows.length > 0 && (
+            <div className="overflow-x-auto border border-subtle rounded-xl mb-3">
+              <table className="w-full text-[12.5px]">
+                <thead className="text-white/40 text-[11px] border-b border-subtle">
+                  <tr>
+                    <th className="text-left font-medium px-3 py-2">{t("csh.diagColPlayer")}</th>
+                    <th className="text-left font-medium px-3 py-2">{t("csh.diagColVariant")}</th>
+                    <th className="text-left font-medium px-3 py-2">HTTP</th>
+                    <th className="text-left font-medium px-3 py-2">{t("csh.diagColName")}</th>
+                    <th className="text-left font-medium px-3 py-2">{t("csh.diagColCurrency")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {diagUserRows.map((r, i) => (
+                    <tr key={i} className="border-b border-subtle last:border-0">
+                      <td className="px-3 py-2 text-white/70 font-mono">…{r.userIdLast4}</td>
+                      <td className="px-3 py-2 text-white/70">{SIGNATURE_VARIANT_LABELS[r.variant] ?? r.variant}</td>
+                      <td className="px-3 py-2 font-mono font-bold">
+                        <span className={r.httpStatus === 200 ? "text-[#4ADE80]" : r.networkError ? "text-white/40" : "text-[#FF6B85]"}>
+                          {r.networkError ? "—" : r.httpStatus}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-white/80">{r.name ?? "—"}</td>
+                      <td className="px-3 py-2 text-white/60 font-mono">{r.currencyId ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {diagRows.length > 0 && (
             <div className="overflow-x-auto border border-subtle rounded-xl">
               <table className="w-full text-[12.5px]">
