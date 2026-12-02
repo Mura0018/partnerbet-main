@@ -168,7 +168,7 @@ export const dictionaries = {
       fillers: "To'ldiruvchilar", fillersTitle: "\"{name}\" — to'ldiruvchilar", fillersHint: "Belgilangan xodimlar shu kassa past balansga tushganda Telegram xabar oladi.",
       fillersNoCandidates: "\"Kassa to'ldiruvchi\" rolidagi xodim yo'q. Avval Foydalanuvchilar bo'limida rol bering.",
       fillersSummary: "To'ldiruvchilar va mas'ul kassalari", fillersScopeAll: "Kassa tanlanmagan — barcha kassalar bo'yicha xabar keladi",
-      fillersNoTelegram: "Telegram ulanmagan", fillersNotifyOff: "xabarlar o'chirilgan", close: "Yopish", tFillerSaveErr: "Saqlanmadi. Qayta urining.",
+      fillersNoTelegram: "Telegram ulanmagan", fillersLoadFailed: "To'ldiruvchilar ro'yxati yuklanmadi. Sahifani keyinroq yangilang.", fillersNotifyOff: "xabarlar o'chirilgan", close: "Yopish", tFillerSaveErr: "Saqlanmadi. Qayta urining.",
     },
     mon: {
       ratingTitle: "Operator reytingi", ratingSubtitle: "Ishonch bali, alertlar va e'tiborsizlik tarixi",
@@ -935,7 +935,7 @@ export const dictionaries = {
       fillers: "Пополнители", fillersTitle: "\"{name}\" — пополнители", fillersHint: "Отмеченные сотрудники получат сообщение в Telegram, когда баланс этой кассы станет низким.",
       fillersNoCandidates: "Нет сотрудников с ролью \"Пополнитель касс\". Сначала назначьте роль в разделе Пользователи.",
       fillersSummary: "Пополнители и их кассы", fillersScopeAll: "Касса не выбрана — уведомления по всем кассам",
-      fillersNoTelegram: "Telegram не подключён", fillersNotifyOff: "уведомления выключены", close: "Закрыть", tFillerSaveErr: "Не сохранено. Попробуйте снова.",
+      fillersNoTelegram: "Telegram не подключён", fillersLoadFailed: "Список пополнителей не загрузился. Обновите страницу позже.", fillersNotifyOff: "уведомления выключены", close: "Закрыть", tFillerSaveErr: "Не сохранено. Попробуйте снова.",
     },
     mon: {
       ratingTitle: "Рейтинг операторов", ratingSubtitle: "Балл доверия, алерты и история невнимательности",
