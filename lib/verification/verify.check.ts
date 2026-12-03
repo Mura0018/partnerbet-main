@@ -37,6 +37,11 @@ function runAccessChecks(): number {
       assert.equal(canCustomerAction(a, NONE), false, `${a} ruxsatsizga ochiq`);
     }
   });
+  check("qarorlar jurnali -> FAQAT customers.manage; operator (verify) 403", () => {
+    assert.equal(canCustomerAction("decisions_journal", VERIFY_ONLY), false);
+    assert.equal(canCustomerAction("decisions_journal", MANAGE), true);
+    assert.equal(canCustomerAction("decisions_journal", NONE), false);
+  });
   check("ruxsatsiz -> hech narsa", () => {
     assert.equal(canCustomerAction("view", NONE), false);
     for (const a of MUTATIONS) assert.equal(canCustomerAction(a, NONE), false);

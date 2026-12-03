@@ -11,6 +11,9 @@
 //  O'ZGARTIRUVCHI amallar (umumiy tahrirlash, yashirish/bloklash, o'chirish,
 //  eksport, egalikni o'zgartirish):
 //      FAQAT customers.manage — customers.verify bularni HECH QACHON ochmaydi.
+//  QARORLAR JURNALI (operatorlar qarorini nazorat qilish vositasi):
+//      FAQAT customers.manage (admin, super_admin) — operator (customers.verify)
+//      jurnalni o'qimaydi.
 // =========================================================
 
 export type CustomerAction =
@@ -22,7 +25,8 @@ export type CustomerAction =
   | "hide"
   | "delete"
   | "export"
-  | "change_owner";
+  | "change_owner"
+  | "decisions_journal";
 
 export type CustomerPerms = { manage: boolean; verify: boolean };
 
