@@ -270,7 +270,19 @@ export async function POST(req: NextRequest) {
   });
 }
 
+// Kutilmagan istisno jim 500 (HTML) bo'lib qolmasin: sabab log'ga (maxfiy
+// ma'lumotsiz), javobda aniq kod — mijoz ekrani "qayta urinish" ko'rsatadi.
 export async function GET(req: NextRequest) {
+  try {
+    return await listOrders(req);
+  } catch (e) {
+    const err = e as { name?: string; message?: string };
+    console.error("[miniapp/orders] GET yiqildi:", err?.name ?? "unknown", err?.message ?? "");
+    return NextResponse.json({ error: "orders_load_failed" }, { status: 500 });
+  }
+}
+
+async function listOrders(req: NextRequest) {
   const botToken = await getApiCredential("telegram_bot_token");
   if (!botToken) return NextResponse.json({ error: "not_configured" }, { status: 500 });
 
@@ -295,12 +307,19 @@ export async function GET(req: NextRequest) {
     // payout_status/payout_attempt_count ustunlari hali yo'q (migratsiya
     // 0092 qo'yilmagan) — eski qisqa ustun ro'yxati bilan qayta so'raymiz,
     // aks holda mijozning butun buyurtma tarixi BO'SH ko'rinib qolardi.
-    ({ data: orders } = await supabase
+    console.warn("[miniapp/orders] to'liq ustunlar bilan so'rov yiqildi:", ordersError.code, ordersError.message);
+    let fallbackError: any;
+    ({ data: orders, error: fallbackError } = await supabase
       .from("telegram_orders")
       .select(BASE_COLUMNS)
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false })
       .limit(50));
+    if (fallbackError) {
+      // Avval bu xato yutilib, mijozga jim BO'SH ro'yxat qaytardi.
+      console.error("[miniapp/orders] zaxira so'rov ham yiqildi:", fallbackError.code, fallbackError.message);
+      return NextResponse.json({ error: "orders_load_failed", code: fallbackError.code ?? null }, { status: 500 });
+    }
   }
 
   // F2b: kartaning orqa tomonida "qaysi operator" ko'rsatish uchun operator

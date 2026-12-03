@@ -5,7 +5,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 
 type RailOrder = {
   type: "topup" | "withdraw";
-  status: "pending" | "completed" | "rejected";
+  status: "pending" | "completed" | "rejected" | "expired";
   operator_name?: string | null;
   created_at: string;
   // order_confirmations'da haqiqiy tasdiq bormi. Rail endi uni ishlatmaydi
@@ -29,6 +29,9 @@ export function MoneyRail({ order }: { order: RailOrder }) {
   const [elapsed, setElapsed] = useState("");
 
   const rejected = order.status === "rejected";
+  // expired (to'lovsiz muddati o'tgan) — yakuniy holat: taymer to'xtaydi,
+  // rail kulrang, "Muddati o'tdi" yorlig'i (avval pending kabi taymer cheksiz yurardi).
+  const expired = order.status === "expired";
   const completed = order.status === "completed";
   const hasOp = !!order.operator_name;
   const lit: boolean[] = completed
@@ -39,7 +42,7 @@ export function MoneyRail({ order }: { order: RailOrder }) {
   const fill = completed ? 1 : hasOp ? 0.5 : 0.12; // 2-bekatda 3 tomon yarim (vizual)
 
   useEffect(() => {
-    if (completed || rejected) return;
+    if (completed || rejected || expired) return;
     const tick = () => {
       const s = Math.max(0, Math.floor((Date.now() - new Date(order.created_at).getTime()) / 1000));
       const m = Math.floor(s / 60);
@@ -48,7 +51,7 @@ export function MoneyRail({ order }: { order: RailOrder }) {
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [order.created_at, completed, rejected]);
+  }, [order.created_at, completed, rejected, expired]);
 
   const STATIONS = [t("tg.rail1"), t("tg.rail2"), t("tg.rail3"), t("tg.rail4")];
   const trackColor = rejected ? "var(--red)" : "var(--em)";
@@ -58,13 +61,13 @@ export function MoneyRail({ order }: { order: RailOrder }) {
       {/* ETA / holat */}
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
         <span style={{ fontFamily: "var(--mono)", fontSize: 10.5, letterSpacing: 0.5, color: completed ? "var(--gold)" : rejected ? "var(--red)" : "var(--ink-3)" }}>
-          {completed ? t("tg.railReady") : rejected ? t("tg.railRejected") : elapsed}
+          {completed ? t("tg.railReady") : rejected ? t("tg.railRejected") : expired ? t("tg.railExpired") : elapsed}
         </span>
       </div>
 
       {/* track */}
       <div style={{ position: "relative", height: 3, borderRadius: 3, background: "rgba(255,255,255,.06)" }}>
-        {!rejected && (
+        {!rejected && !expired && (
           <div
             style={{
               position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 3,
@@ -76,9 +79,10 @@ export function MoneyRail({ order }: { order: RailOrder }) {
           />
         )}
         {rejected && <div style={{ position: "absolute", inset: 0, borderRadius: 3, background: "var(--red)", opacity: 0.5 }} />}
+        {expired && <div style={{ position: "absolute", inset: 0, borderRadius: 3, background: "#2a3a52" }} />}
 
         {/* kometa (yakunlanmagan) */}
-        {!completed && !rejected && (
+        {!completed && !rejected && !expired && (
           <div style={{ position: "absolute", top: "50%", left: `${(fill * 100).toFixed(0)}%`, transform: "translate(-50%, -50%)", width: 7, height: 7 }}>
             <span className="m-comet-ring" style={{ position: "absolute", top: "50%", left: "50%", width: 7, height: 7, borderRadius: 999, border: "2px solid rgba(255,255,255,.92)" }} />
             <span style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: 7, height: 7, borderRadius: 999, background: "rgba(255,255,255,.95)", boxShadow: "0 0 8px rgba(255,255,255,.7)" }} />
@@ -89,7 +93,7 @@ export function MoneyRail({ order }: { order: RailOrder }) {
       {/* bekatlar */}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 7 }}>
         {STATIONS.map((label, i) => {
-          const on = !rejected && lit[i];
+          const on = !rejected && !expired && lit[i];
           const isLast = i === 3;
           const dot = rejected ? (i === 0 ? "var(--red)" : "#2a3a52") : on ? (isLast && completed ? "var(--gold)" : trackColor) : "#2a3a52";
           return (

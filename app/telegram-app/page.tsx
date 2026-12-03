@@ -34,7 +34,8 @@ type Order = {
   account_id: string;
   amount: number;
   payment_method: PaymentMethod;
-  status: "pending" | "completed" | "rejected";
+  // "expired" — W1.3 (0090) cron'i to'lovsiz qolgan buyurtmani shu holatga o'tkazadi.
+  status: "pending" | "completed" | "rejected" | "expired";
   operator_note: string | null;
   created_at: string;
   // F2b: kartaning orqasida "qaysi operator" ni ko'rsatish uchun.
@@ -113,7 +114,15 @@ const STATUS_LABEL: Record<Order["status"], { labelKey: string; color: string; i
   pending: { labelKey: "tg.stPending", color: "#F4C76A", icon: Clock },
   completed: { labelKey: "tg.stCompleted", color: "#4ADE80", icon: CheckCircle2 },
   rejected: { labelKey: "tg.stRejected", color: "#FF6B85", icon: XCircle },
+  expired: { labelKey: "tg.stExpired", color: "#93a5ba", icon: Clock },
 };
+
+// Noma'lum holat (kelajakda qo'shiladigan) ekranni yiqitmasin: avval
+// "expired" xaritada yo'qligi sababli STATUS_LABEL[o.status].icon TypeError
+// berib, butun mini app app/error.tsx ("500") sahifasiga tushardi.
+function statusLabel(st: string): { labelKey: string; color: string; icon: any } {
+  return (STATUS_LABEL as Record<string, { labelKey: string; color: string; icon: any }>)[st] ?? STATUS_LABEL.pending;
+}
 
 const inputCls =
   "w-full bg-[var(--surf-2)] border border-[var(--border-subtle)] rounded-xl py-3.5 px-4 text-[14px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] transition-colors " +
@@ -624,6 +633,8 @@ export default function TelegramAppPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  // Ro'yxat yuklanmasa — bo'sh "buyurtmalar yo'q" emas, aniq xabar + qayta urinish.
+  const [ordersError, setOrdersError] = useState(false);
   const [ordersFilter, setOrdersFilter] = useState<"all" | "pending" | "completed" | "rejected">("all");
 
   // Support
@@ -1124,12 +1135,17 @@ export default function TelegramAppPage() {
   const openOrders = async () => {
     setScreen("orders");
     setOrdersLoading(true);
+    setOrdersError(false);
     try {
       const res = await fetch(`/api/telegram/miniapp/orders?initData=${encodeURIComponent(getInitData())}`);
-      const data = await res.json();
-      setOrders(data.orders ?? []);
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.orders)) {
+        setOrders(data.orders);
+      } else {
+        setOrdersError(true);
+      }
     } catch {
-      setOrders([]);
+      setOrdersError(true);
     } finally {
       setOrdersLoading(false);
     }
@@ -1143,7 +1159,7 @@ export default function TelegramAppPage() {
     try {
       const res = await fetch(`/api/telegram/miniapp/orders?initData=${encodeURIComponent(getInitData())}`);
       const data = await res.json();
-      if (res.ok && Array.isArray(data.orders)) setOrders(data.orders);
+      if (res.ok && Array.isArray(data.orders)) { setOrders(data.orders); setOrdersError(false); }
     } catch {
       /* jim */
     }
@@ -2148,6 +2164,13 @@ export default function TelegramAppPage() {
         </div>
         {ordersLoading ? (
           <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-accent" /></div>
+        ) : ordersError && orders.length === 0 ? (
+          <div className="text-center mt-8">
+            <p className="text-[13px] text-[#F4C76A]">{t("tg.ordersLoadFailed")}</p>
+            <button onClick={() => void openOrders()} className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/[0.04] border m-divider text-[12px] font-semibold text-[#93a5ba] active:bg-white/[0.08]">
+              <RotateCcw size={13} /> {t("tg.retry")}
+            </button>
+          </div>
         ) : filteredOrders.length === 0 ? (
           <p className="text-[13px] text-[#93a5ba] text-center mt-8">
             {orders.length === 0 ? t("tg.noOrders") : t("tg.noInStatus")}
@@ -2155,7 +2178,7 @@ export default function TelegramAppPage() {
         ) : (
           <div className="space-y-3">
             {filteredOrders.map((o) => {
-              const s = STATUS_LABEL[o.status];
+              const s = statusLabel(o.status);
               const Icon = s.icon;
               return (
                 <div key={o.id} className="rounded-xl bg-gradient-to-b from-[var(--surf-2)] to-[var(--surf)] border border-[var(--border-subtle)] p-4">
@@ -2440,7 +2463,7 @@ export default function TelegramAppPage() {
                 <div className="text-[11px] font-semibold text-white truncate">
                   {selectedOrder.type === "topup" ? t("tg.topupTitle") : t("tg.withdrawTitle")} · {Number(selectedOrder.amount).toLocaleString("ru-RU")} {t("common.som")}
                 </div>
-                <div className="text-[10px] text-[#93a5ba] truncate">{selectedOrder.platform} · {formatAccountId(selectedOrder.account_id)} · {t(STATUS_LABEL[selectedOrder.status].labelKey as any)}</div>
+                <div className="text-[10px] text-[#93a5ba] truncate">{selectedOrder.platform} · {formatAccountId(selectedOrder.account_id)} · {t(statusLabel(selectedOrder.status).labelKey as any)}</div>
               </div>
               <button onClick={() => setSelectedOrderId(null)} className="shrink-0 p-1 rounded active:bg-white/10 text-[#93a5ba]" aria-label={t("tg.removeOrder")}><XCircle size={14} /></button>
             </div>
