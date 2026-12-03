@@ -1,24 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
-// customers.manage (admin/customers sahifasi) YOKI telegram_orders.manage
-// (BetCore operatori, buyurtma yaratishda bloklanishga duch keladi) —
-// ikkalasidan biri yetarli.
+// Ruxsat — /admin/customers sahifasining o'zi bilan bir xil:
+// customers.manage YOKI customers.verify (lib/customers/access.ts:
+// "name_override"). Avval telegram_orders.manage ham qabul qilinardi —
+// sahifaga kira olmaydigan rol API'ni chaqira olardi (audit, 3-band).
 async function requireAccess() {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false as const, status: 401 };
-
-  const [{ data: canCustomers }, { data: canOrders }] = await Promise.all([
-    supabase.rpc("has_permission", { perm_key: "customers.manage" }),
-    supabase.rpc("has_permission", { perm_key: "telegram_orders.manage" }),
-  ]);
-  if (!canCustomers && !canOrders) return { ok: false as const, status: 403 };
-
-  return { ok: true as const, userId: user.id };
+  const access = await requireCustomerAction("name_override");
+  if (!access.ok) return { ok: false as const, status: access.response.status };
+  return { ok: true as const, userId: access.userId };
 }
 
 // W1.4: ism mos kelmagani sababli bloklangan buyurtma urinishlari
