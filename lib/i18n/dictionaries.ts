@@ -547,6 +547,9 @@ export const dictionaries = {
       privacyNote: "Ma'lumot faqat tasdiqlash uchun ishlatiladi, operatordan boshqa hech kim ko'rmaydi.",
       privacyLink: "Maxfiylik siyosati",
     },
+    register: {
+      passwordMismatch: "Parollar mos kelmadi.",
+    },
     spb: {
       greetOwner: "Assalomu alaykum! Sizga tegishli operator hozir band bo'lishi mumkin. 🕒 Savolingizni yozib qoldiring — imkon qadar tez javob beramiz. 🙏",
       greetGeneral: "Assalomu alaykum! DedPay qo'llab-quvvatlash xizmatiga xush kelibsiz! 👋 Savolingizni yozing — operatorlarimiz tez orada javob beradi. 🙏",
@@ -635,6 +638,7 @@ export const dictionaries = {
       insSave: "Saqlash", insConfirmDelete: "O'chirishni tasdiqlaysizmi?",
     },
     tg: {
+      phFullNameReq: "Ism-familiya (1xBet hisobingizdagidek)", nameRequired: "Ism-familiyani 1xBet hisobingizdagi bilan bir xil yozing — pul amallarida tekshiriladi.",
       blockedTitle: "Bu xizmat siz uchun emas", blockedText: "Siz boshqa xizmat ko'rsatuvchiga biriktirilgansiz. Iltimos, o'z xizmatchingiz orqali davom eting.",
       loginSub: "Hisobingizga kiring", registerSub: "Yangi hisob yarating", phFullName: "Ism-familiya (ixtiyoriy)", phPhone: "Telefon raqami", phPassword: "Parol",
       login: "Kirish", register: "Ro'yxatdan o'tish", forgot: "Parolni unutdingizmi?", toRegister: "Hisobingiz yo'qmi? Ro'yxatdan o'ting →", toLogin: "Hisobingiz bormi? Kiring →",
@@ -1396,6 +1400,9 @@ export const dictionaries = {
       privacyNote: "Данные используются только для подтверждения, их не видит никто, кроме оператора.",
       privacyLink: "Политика конфиденциальности",
     },
+    register: {
+      passwordMismatch: "Пароли не совпадают.",
+    },
     spb: {
       greetOwner: "Здравствуйте! Ваш оператор сейчас может быть занят. 🕒 Оставьте свой вопрос — ответим как можно скорее. 🙏",
       greetGeneral: "Здравствуйте! Добро пожаловать в службу поддержки DedPay! 👋 Напишите свой вопрос — операторы скоро ответят. 🙏",
@@ -1484,6 +1491,7 @@ export const dictionaries = {
       insSave: "Сохранить", insConfirmDelete: "Подтвердите удаление?",
     },
     tg: {
+      phFullNameReq: "Имя и фамилия (как в аккаунте 1xBet)", nameRequired: "Укажите имя и фамилию так же, как в аккаунте 1xBet — это проверяется при денежных операциях.",
       blockedTitle: "Эта услуга не для вас", blockedText: "Вы закреплены за другим поставщиком услуг. Пожалуйста, продолжайте через своего оператора.",
       loginSub: "Войдите в аккаунт", registerSub: "Создайте новый аккаунт", phFullName: "Имя и фамилия (необязательно)", phPhone: "Номер телефона", phPassword: "Пароль",
       login: "Войти", register: "Регистрация", forgot: "Забыли пароль?", toRegister: "Нет аккаунта? Зарегистрируйтесь →", toLogin: "Уже есть аккаунт? Войти →",
