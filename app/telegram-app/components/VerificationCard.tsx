@@ -148,7 +148,8 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
       if (!res.ok || !d?.ok) {
         const e = d?.error;
         setError(
-          e === "daily_limit" ? t("vrf.eDaily")
+          e === "player_not_found" ? t("vrf.ePlayerNotFound")
+          : e === "daily_limit" ? t("vrf.eDaily")
           : e === "already_pending" ? t("vrf.pendingTitle")
           : e === "file_too_large" ? t("vrf.eSize")
           : e === "invalid_file_type" || e === "invalid_file" ? t("vrf.eType")

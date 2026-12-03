@@ -85,11 +85,41 @@ export async function POST(req: NextRequest) {
   }
   if ((todayCount ?? 0) >= VERIFICATION_DAILY_LIMIT) return NextResponse.json({ error: "daily_limit" }, { status: 429 });
 
-  // 1) Avval ariza yozuvi (pending) — yo'llar server tomonida belgilanadi.
+  // 1) Kassa Users so'rovi — fayllar Storage'ga yuklanishidan OLDIN (rad
+  // etilgan arizadan omborda rasm qolmasin). MAVJUD findCashdeskPlayer +
+  // playerFields (verify-player bilan bir xil).
+  //  - api_rejected (Success:false — o'yinchi yo'q / ID noto'g'ri) — ANIQ
+  //    natija: ariza YARATILMAYDI, fayl yuklanmaydi, 400 player_not_found.
+  //  - tarmoq xatosi / timeout / noma'lum javob / kalit yo'q — ariza
+  //    O'TAVERADI, api_check_failed=true, operator qo'lda qaraydi.
+  let apiName: string | null = null;
+  let apiCurrency: string | null = null;
+  let apiFailed = false;
+  try {
+    const lookup = await withTimeout(findCashdeskPlayer(playerId), USERS_TIMEOUT_MS);
+    if (lookup !== "timeout" && !lookup.ok && lookup.error === "api_rejected") {
+      return NextResponse.json({ error: "player_not_found" }, { status: 400 });
+    }
+    if (lookup !== "timeout" && lookup.ok) {
+      const f = extractPlayerFields(lookup.data);
+      apiName = f.name;
+      apiCurrency = f.currencyId;
+      if (!apiName) apiFailed = true;
+    } else {
+      apiFailed = true;
+      console.warn("[verification] kassa Users tekshiruvi bajarilmadi; kod:", lookup === "timeout" ? "timeout" : lookup.error);
+    }
+  } catch {
+    apiFailed = true;
+  }
+  const declaredName = customer.full_name?.trim() || null;
+  // nameCheckGate'dagi MAVJUD normalizatsiya (matchCustomerName).
+  const match = matchCustomerName(declaredName, apiName);
+
+  // 2) Ariza yozuvi (pending) — yo'llar server tomonida belgilanadi.
   const requestId = crypto.randomUUID();
   const accountPath = verificationPath(customer.id, requestId, "account", accountType.ext);
   const historyPath = verificationPath(customer.id, requestId, "history", historyType.ext);
-  const declaredName = customer.full_name?.trim() || null;
 
   const { error: insErr } = await admin.from("customer_verification_requests").insert({
     id: requestId,
@@ -99,13 +129,17 @@ export async function POST(req: NextRequest) {
     account_path: accountPath,
     history_path: historyPath,
     declared_name: declaredName,
+    api_name: apiName,
+    api_currency_id: apiCurrency,
+    name_match: match === "no_reference" ? null : match === "matched",
+    api_check_failed: apiFailed,
   });
   if (insErr) {
     console.error("[verification] ariza yozilmadi:", insErr.code);
     return NextResponse.json({ error: "submit_failed" }, { status: 500 });
   }
 
-  // 2) Fayllar shu request_id ostiga. Qisman yiqilsa — yuklanganlari va
+  // 3) Fayllar shu request_id ostiga. Qisman yiqilsa — yuklanganlari va
   // yozuv tozalanadi (yarim yozuv qolmaydi).
   const bucket = admin.storage.from(VERIFICATION_BUCKET);
   const uploaded: string[] = [];
@@ -125,39 +159,6 @@ export async function POST(req: NextRequest) {
     }
     uploaded.push(path);
   }
-
-  // 3) Kassa Users so'rovi — MAVJUD findCashdeskPlayer + playerFields
-  // (verify-player bilan bir xil). Xato/timeout -> api_check_failed, ariza
-  // O'TAVERADI (operator qo'lda qaraydi).
-  let apiName: string | null = null;
-  let apiCurrency: string | null = null;
-  let apiFailed = false;
-  try {
-    const lookup = await withTimeout(findCashdeskPlayer(playerId), USERS_TIMEOUT_MS);
-    if (lookup !== "timeout" && lookup.ok) {
-      const f = extractPlayerFields(lookup.data);
-      apiName = f.name;
-      apiCurrency = f.currencyId;
-      if (!apiName) apiFailed = true;
-    } else {
-      apiFailed = true;
-      console.warn("[verification] kassa Users tekshiruvi bajarilmadi; kod:", lookup === "timeout" ? "timeout" : lookup.error);
-    }
-  } catch {
-    apiFailed = true;
-  }
-  // nameCheckGate'dagi MAVJUD normalizatsiya (matchCustomerName).
-  const match = matchCustomerName(declaredName, apiName);
-  const { error: updErr } = await admin
-    .from("customer_verification_requests")
-    .update({
-      api_name: apiName,
-      api_currency_id: apiCurrency,
-      name_match: match === "no_reference" ? null : match === "matched",
-      api_check_failed: apiFailed,
-    })
-    .eq("id", requestId);
-  if (updErr) console.error("[verification] API natijasi yozilmadi:", updErr.code);
 
   // 4) Mijoz holati -> pending.
   const { error: custErr } = await admin.from("customers").update({ verification_status: "pending" }).eq("id", customer.id);

@@ -516,6 +516,7 @@ export const dictionaries = {
       limitAlertBody: "Kassa: {name}\nAPI aytgan mavjud summa: {available} so'm\nVaqt: {time}\n\nDepozit rad etildi (kod 102301). Kassani to'ldirish kerak.",
     },
     vrf: {
+      ePlayerNotFound: "Bu ID topilmadi, tekshirib qayta kiriting.",
       notifyApproved: "✅ DedPay\n\nProfilingiz tasdiqlandi. Endi hisob to'ldirish va pul yechish mumkin.",
       notifyRejected: "⚠️ DedPay\n\nProfilni tasdiqlash arizangiz rad etildi.\nSabab: {reason}\n\nIlovada qayta yuborishingiz mumkin.",
       title: "Profilni tasdiqlang",
@@ -1370,6 +1371,7 @@ export const dictionaries = {
       limitAlertBody: "Касса: {name}\nДоступная сумма по API: {available} сум\nВремя: {time}\n\nДепозит отклонён (код 102301). Кассу нужно пополнить.",
     },
     vrf: {
+      ePlayerNotFound: "Этот ID не найден. Проверьте и введите снова.",
       notifyApproved: "✅ DedPay\n\nВаш профиль подтверждён. Теперь доступны пополнение и вывод.",
       notifyRejected: "⚠️ DedPay\n\nЗаявка на подтверждение профиля отклонена.\nПричина: {reason}\n\nВы можете отправить её снова в приложении.",
       title: "Подтвердите профиль",
