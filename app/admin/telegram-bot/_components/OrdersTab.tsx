@@ -423,6 +423,10 @@ function ResolveModal({ order, operatorNames, isSuperAdmin, currentUserId, onClo
         if (data.error === "timeout_check_status") { setApiError(t("ord.depositCheckStatus")); setDepositState("pending"); return; }
         if (data.error === "deposit_in_progress") { setApiError(t("ord.depositInProgress")); if (data.depositStatus) setDepositState(data.depositStatus); return; }
         if (data.error === "dry_run_active") { setApiError(t("ord.dryRunActive")); return; }
+        if (data.error === "insufficient_cashdesk_limit") {
+          setApiError(t("ord.insufficientLimit", { available: Number(data.available).toLocaleString("ru-RU"), amount: Number(data.amount).toLocaleString("ru-RU") }));
+          return;
+        }
         if (data.error === "cashdesk_failed") {
           if (data.depositStatus) setDepositState(data.depositStatus);
           if (data.detail === "api_rejected") {
