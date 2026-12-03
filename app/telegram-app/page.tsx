@@ -13,6 +13,7 @@ import { PrizeCard } from "./PrizeCard";
 import { PrizeCard as HeroPrizeCard } from "./components/PrizeCard";
 import { MoneyRail } from "./components/MoneyRail";
 import { verifyPlayerId, PlayerNameNotice } from "./components/PlayerVerify";
+import { VerificationCard, VerificationBlock, VERIFICATION_CARD_ID, type VerificationInfo } from "./components/VerificationCard";
 import { BottomNav } from "./components/BottomNav";
 import { PromoBanner } from "./PromoBanner";
 import { PromoCodeCard } from "./components/PromoCodeCard";
@@ -536,6 +537,8 @@ export default function TelegramAppPage() {
 
   // Orders
   const [orders, setOrders] = useState<Order[]>([]);
+  // 0108: profil tasdiqlash holati (Bosh sahifadagi karta + pul amallari to'sig'i).
+  const [verification, setVerification] = useState<VerificationInfo | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   // Ro'yxat yuklanmasa — bo'sh "buyurtmalar yo'q" emas, aniq xabar + qayta urinish.
@@ -943,6 +946,9 @@ export default function TelegramAppPage() {
           setError(t("tg.noMethodInfo"));
         } else if (data.error === "temporarily_blocked") {
           setError(t("tg.eBlocked"));
+        } else if (data.error === "verification_required") {
+          // Server to'sig'i (0108) — generic xato emas, aniq holat ekrani.
+          setVerification((v) => ({ ready: true, status: data.status ?? "unverified", lastSubmittedAt: v?.lastSubmittedAt ?? null, rejectReason: v?.rejectReason ?? null, savedPlayerId: v?.savedPlayerId ?? null }));
         } else if (data.error === "full_name_required") {
           setTuNeedsFullName(true);
         } else if (data.error === "name_mismatch") {
@@ -1201,6 +1207,26 @@ export default function TelegramAppPage() {
   // ochish mantiqi (buyurtmalarni yuklash, eski suhbatni tozalash, scroll
   // imzosini tiklash) chetlab o'tiladi — shuning uchun o'z ochuvchilariga
   // yo'naltiramiz. Yangi ekran/sahifa yaratilmaydi.
+  const loadVerification = async () => {
+    try {
+      const res = await fetch(`/api/telegram/miniapp/verification?initData=${encodeURIComponent(getInitData())}`, { cache: "no-store" });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d && typeof d.status === "string") setVerification(d as VerificationInfo);
+    } catch {
+      /* holat noma'lum — karta ko'rsatilmaydi, server to'sig'i baribir ishlaydi */
+    }
+  };
+  useEffect(() => {
+    if (screen === "menu" || screen === "topup" || screen === "withdraw") void loadVerification();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+  // "Profilni tasdiqlash" tugmasi: Bosh sahifadagi kartaga olib boradi.
+  const goVerification = () => {
+    setScreen("menu");
+    setTimeout(() => document.getElementById(VERIFICATION_CARD_ID)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  };
+  const verificationBlocked = !!verification && verification.ready && verification.status !== "approved";
+
   const navigateTab = (s: string) => {
     if (s === "support") { void openSupport(null); return; }
     if (s === "orders") { void openOrders(); return; }
@@ -1921,6 +1947,9 @@ export default function TelegramAppPage() {
         <FloatingAmbience />
         <div className="relative z-10">
         <ScreenHeader title={t("tg.topupTitle")} onBack={() => setScreen("menu")} onHome={() => setScreen("menu")} />
+        {verificationBlocked ? (
+          <VerificationBlock status={verification!.status} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
+        ) : (
         <div>
           <div className="flex items-center gap-1.5 mb-4">
             {[1, 2, 3].map((n) => <div key={n} className={`h-1.5 flex-1 rounded-full ${n <= tuStep ? "bg-accent" : "bg-white/10"}`} />)}
@@ -2019,6 +2048,7 @@ export default function TelegramAppPage() {
             </form>
           )}
         </div>
+        )}
         </div>
       </div>
     );
@@ -2030,13 +2060,20 @@ export default function TelegramAppPage() {
         <FloatingAmbience />
         <div className="relative z-10">
         <ScreenHeader title={t("tg.withdrawTitle")} onBack={() => setScreen("menu")} onHome={() => setScreen("menu")} />
+        {verificationBlocked ? (
+          <VerificationBlock status={verification!.status} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
+        ) : (
+        <>
         <WithdrawCodeGuide />
         <WithdrawWizard
           getInitData={getInitData}
           inputCls={inputCls}
           buttonCls={buttonCls}
           onDone={() => { setSuccessLabel("Pul yechish"); resetForms(); setScreen("order-success"); }}
+          onVerificationRequired={(st) => setVerification((v) => ({ ready: true, status: (st as VerificationInfo["status"]) ?? "unverified", lastSubmittedAt: v?.lastSubmittedAt ?? null, rejectReason: v?.rejectReason ?? null, savedPlayerId: v?.savedPlayerId ?? null }))}
         />
+        </>
+        )}
         </div>
       </div>
     );
@@ -2487,6 +2524,9 @@ export default function TelegramAppPage() {
           <div className="text-[13px] font-bold">{t("tg.mSupport")}</div>
         </button>
       </div>
+
+      {/* 0108: profil tasdiqlash kartasi (mini app'da alohida profil bo'limi yo'q) */}
+      <VerificationCard info={verification} getInitData={getInitData} onChanged={() => void loadVerification()} inputCls={inputCls} buttonCls={buttonCls} />
 
       {/* Hamkorlik — marketing banner (faqat bizning app'da; hamkor app'da yashiriladi) */}
       {!partnerId && (

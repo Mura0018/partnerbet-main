@@ -11,6 +11,8 @@ import { createAdminClient } from "@/lib/supabaseAdmin";
 import { checkAndRecordRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { findCashdeskPlayer } from "@/lib/cashdesk/client";
 import { extractPlayerFields, responseKeys } from "@/lib/cashdesk/playerFields";
+import { readVerificationStatus } from "@/lib/verification/server";
+import { moneyGate } from "@/lib/verification/gate";
 import { resolveOrderCashdesk } from "@/lib/cashdesk/pickCashdesk";
 import { getSlaMinutes } from "@/lib/cashdesk/sla";
 import { getTimezone, startOfDayInTimezone } from "@/lib/site/timezone";
@@ -38,6 +40,14 @@ export async function POST(req: NextRequest) {
   const cc = await resolveCustomerContext(initData);
   if (!cc || cc.denied || !cc.customer) return NextResponse.json({ error: "not_registered" }, { status: 401 });
   const customer = cc.customer;
+
+  // 0108: PUL AMALLARI TO'SIG'I — boshqa hamma tekshiruvdan OLDIN. Faqat
+  // profili tasdiqlangan ('approved') mijoz to'ldirish/yechish buyurtmasi
+  // yarata oladi. Ilovaga kirish, tarix, bonus, yordam chati ochiq qoladi.
+  const gate = moneyGate(await readVerificationStatus(createAdminClient(), customer.id));
+  if (!gate.allowed) {
+    return NextResponse.json({ error: "verification_required", status: gate.status }, { status: 403 });
+  }
 
   // W1.3: ketma-ket to'lovsiz (expired) buyurtma ochgan mijoz vaqtincha bloklangan.
   const block = await checkCustomerBlocked(customer.id);
