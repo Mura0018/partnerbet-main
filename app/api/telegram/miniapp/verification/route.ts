@@ -136,7 +136,11 @@ export async function POST(req: NextRequest) {
   const accountPath = verificationPath(customer.id, requestId, "account", accountType.ext);
   const historyPath = verificationPath(customer.id, requestId, "history", historyType.ext);
 
-  const { error: insErr } = await admin.from("customer_verification_requests").insert({
+  // 0110: har faylning sha256 xeshi (takrorlangan skrinshotni aniqlash uchun).
+  // Ustunlar yo'q bo'lsa (0110 qo'yilmagan) — xeshsiz yoziladi.
+  const accountSha = crypto.createHash("sha256").update(accountBuf).digest("hex");
+  const historySha = crypto.createHash("sha256").update(historyBuf).digest("hex");
+  const baseRow = {
     id: requestId,
     customer_id: customer.id,
     status: "pending",
@@ -148,7 +152,11 @@ export async function POST(req: NextRequest) {
     api_currency_id: apiCurrency,
     name_match: match === "no_reference" ? null : match === "matched",
     api_check_failed: apiFailed,
-  });
+  };
+  let { error: insErr } = await admin
+    .from("customer_verification_requests")
+    .insert({ ...baseRow, account_sha256: accountSha, history_sha256: historySha });
+  if (insErr && insErr.code === "42703") ({ error: insErr } = await admin.from("customer_verification_requests").insert(baseRow));
   if (insErr) {
     console.error("[verification] ariza yozilmadi:", insErr.code);
     return NextResponse.json({ error: "submit_failed" }, { status: 500 });

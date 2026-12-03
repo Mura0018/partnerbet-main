@@ -3,17 +3,46 @@ import { createAdminClient } from "@/lib/supabaseAdmin";
 import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 // =========================================================
-// Mijoz tarixi (timeline, 0109). Manba: customer_events + telegram_orders
+// Mijoz tarixi (timeline). Manba: customer_events + telegram_orders
 // (buyurtmalar customer_events'ga NUSXALANMAYDI — shu yerda birlashtiriladi).
-//  GET ?customerId=<uuid>&before=<iso>  -> eng yangisi tepada, 20 tadan
+//  GET ?customerId=<uuid>
+//      &type=all|verification|name|block|note|order
+//      &from=<iso>&to=<iso>              (sana oralig'i, ixtiyoriy)
+//      &cursor=<created_at>|<key>         (sahifalash)
+//      &limit=20 (maks 50)
+//  Kursor (created_at, key) JUFTLIGI — faqat vaqt bo'yicha bo'lsa bir xil
+//  vaqtli yozuv sahifa chegarasida tushib qolishi mumkin edi. key:
+//  hodisa "e:<id>", buyurtma "o:<uuid>"; tartib: created_at desc, key desc.
 //  Ruxsat: customers.verify YOKI customers.manage (ko'rish).
 // =========================================================
 
-const PAGE = 20;
+const EXTRA = 50; // bir xil vaqtli yozuvlar uchun zaxira
+
+const KIND_GROUPS: Record<string, string[] | null> = {
+  all: null,
+  verification: ["verification_submitted", "verification_approved", "verification_rejected"],
+  name: ["name_changed"],
+  block: ["money_blocked", "money_unblocked"],
+  note: ["note"],
+  order: [],
+};
 
 type Item =
-  | { type: "event"; at: string; kind: string; summary: string; details: Record<string, unknown> | null; actorKind: string; actorName: string | null }
-  | { type: "order"; at: string; orderType: string; amount: number; status: string; platform: string | null; actorKind: "customer" };
+  | { type: "event"; at: string; key: string; kind: string; summary: string; details: Record<string, unknown> | null; actorKind: string; actorName: string | null }
+  | { type: "order"; at: string; key: string; orderType: string; amount: number; status: string; platform: string | null; actorKind: "customer" };
+
+// Vaqtni MIKROSEKUND aniqligida solishtiriladigan satrga aylantiradi
+// (Date.parse millisekunddan keyingisini kesadi — bir ms ichidagi ikki yozuv
+// teng ko'rinib, kursor chegarasida tushib qolardi).
+function sortableTs(s: string): string {
+  const frac = (s.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(0, 6);
+  const base = Date.parse(s.replace(/\.\d+/, ""));
+  return `${String(Number.isNaN(base) ? 0 : base).padStart(15, "0")}${frac}`;
+}
+
+function eventKey(id: number | string): string {
+  return `e:${String(id).padStart(20, "0")}`;
+}
 
 export async function GET(req: NextRequest) {
   const access = await requireCustomerAction("view");
@@ -22,35 +51,71 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const customerId = sp.get("customerId") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(customerId)) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
-  const beforeRaw = sp.get("before");
-  const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw).toISOString() : null;
+  const type = sp.get("type") ?? "all";
+  if (!(type in KIND_GROUPS)) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  const limit = Math.min(50, Math.max(1, parseInt(sp.get("limit") ?? "20", 10) || 20));
+  const isoOrNull = (v: string | null) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+  const from = isoOrNull(sp.get("from"));
+  const to = isoOrNull(sp.get("to"));
+
+  // Kursor: "<created_at>|<key>". created_at bazadan kelgan matn ko'rinishida
+  // qaytariladi (ikkala jadval ham timestamptz — format bir xil).
+  let cursorAt: string | null = null;
+  let cursorKey: string | null = null;
+  const cursor = sp.get("cursor");
+  if (cursor) {
+    const i = cursor.lastIndexOf("|");
+    if (i <= 0 || Number.isNaN(Date.parse(cursor.slice(0, i)))) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+    cursorAt = cursor.slice(0, i);
+    cursorKey = cursor.slice(i + 1);
+  }
 
   const admin = createAdminClient();
-  let evQ = admin
-    .from("customer_events")
-    .select("kind, actor_kind, actor_id, summary, details, created_at")
-    .eq("customer_id", customerId)
-    .order("created_at", { ascending: false })
-    .limit(PAGE);
-  let orQ = admin
-    .from("telegram_orders")
-    .select("type, amount, status, platform, created_at")
-    .eq("customer_id", customerId)
-    .order("created_at", { ascending: false })
-    .limit(PAGE);
-  if (before) {
-    evQ = evQ.lt("created_at", before);
-    orQ = orQ.lt("created_at", before);
-  }
-  const [evRes, orRes] = await Promise.all([evQ, orQ]);
-  // customer_events yo'q (0109 qo'yilmagan) — faqat buyurtmalar ko'rsatiladi.
+  const kinds = KIND_GROUPS[type];
+  const wantEvents = type !== "order";
+  const wantOrders = type === "all" || type === "order";
+
+  const evPromise = wantEvents
+    ? (() => {
+        let q = admin
+          .from("customer_events")
+          .select("id, kind, actor_kind, actor_id, summary, details, created_at")
+          .eq("customer_id", customerId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(limit + EXTRA);
+        if (kinds) q = q.in("kind", kinds);
+        if (from) q = q.gte("created_at", from);
+        if (to) q = q.lt("created_at", to);
+        if (cursorAt) q = q.lte("created_at", cursorAt);
+        return q;
+      })()
+    : Promise.resolve({ data: [], error: null } as any);
+  const orPromise = wantOrders
+    ? (() => {
+        let q = admin
+          .from("telegram_orders")
+          .select("id, type, amount, status, platform, created_at")
+          .eq("customer_id", customerId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(limit + EXTRA);
+        if (from) q = q.gte("created_at", from);
+        if (to) q = q.lt("created_at", to);
+        if (cursorAt) q = q.lte("created_at", cursorAt);
+        return q;
+      })()
+    : Promise.resolve({ data: [], error: null } as any);
+
+  const [evRes, orRes] = await Promise.all([evPromise, orPromise]);
+  // customer_events yo'q (0109 qo'yilmagan) — faqat buyurtmalar.
   if (evRes.error) console.warn("[timeline] hodisalar o'qilmadi:", evRes.error.code);
   if (orRes.error) {
     console.error("[timeline] buyurtmalar o'qilmadi:", orRes.error.code);
     return NextResponse.json({ error: "load_failed" }, { status: 500 });
   }
-  const events = (evRes.error ? [] : evRes.data ?? []) as { kind: string; actor_kind: string; actor_id: string | null; summary: string; details: Record<string, unknown> | null; created_at: string }[];
-  const orders = (orRes.data ?? []) as { type: string; amount: number; status: string; platform: string | null; created_at: string }[];
+  const events = (evRes.error ? [] : evRes.data ?? []) as { id: number; kind: string; actor_kind: string; actor_id: string | null; summary: string; details: Record<string, unknown> | null; created_at: string }[];
+  const orders = (orRes.data ?? []) as { id: string; type: string; amount: number; status: string; platform: string | null; created_at: string }[];
 
   const actorIds = Array.from(new Set(events.map((e) => e.actor_id).filter(Boolean))) as string[];
   const names = new Map<string, string>();
@@ -59,28 +124,29 @@ export async function GET(req: NextRequest) {
     for (const p of (profs ?? []) as { id: string; display_name: string | null; full_name: string | null }[]) names.set(p.id, p.display_name || p.full_name || "—");
   }
 
-  const items: Item[] = [
+  const ts = sortableTs;
+  let items: Item[] = [
     ...events.map((e): Item => ({
-      type: "event",
-      at: e.created_at,
-      kind: e.kind,
-      summary: e.summary,
-      details: e.details,
-      actorKind: e.actor_kind,
-      actorName: e.actor_id ? names.get(e.actor_id) ?? "—" : null,
+      type: "event", at: e.created_at, key: eventKey(e.id), kind: e.kind, summary: e.summary, details: e.details,
+      actorKind: e.actor_kind, actorName: e.actor_id ? names.get(e.actor_id) ?? "—" : null,
     })),
     ...orders.map((o): Item => ({
-      type: "order",
-      at: o.created_at,
-      orderType: o.type,
-      amount: Number(o.amount),
-      status: o.status,
-      platform: o.platform,
-      actorKind: "customer",
+      type: "order", at: o.created_at, key: `o:${o.id}`, orderType: o.type, amount: Number(o.amount), status: o.status, platform: o.platform, actorKind: "customer",
     })),
-  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  ];
+  // Kursordan qat'iy keyingilari: (at < cAt) yoki (at == cAt va key < cKey).
+  if (cursorAt && cursorKey !== null) {
+    const cT = ts(cursorAt);
+    items = items.filter((it) => ts(it.at) < cT || (ts(it.at) === cT && it.key < cursorKey!));
+  }
+  items.sort((a, b) => {
+    const ta = ts(a.at), tb = ts(b.at);
+    if (ta !== tb) return ta < tb ? 1 : -1;
+    return a.key < b.key ? 1 : a.key > b.key ? -1 : 0;
+  });
 
-  const page = items.slice(0, PAGE);
-  const hasMore = items.length > PAGE || events.length === PAGE || orders.length === PAGE;
-  return NextResponse.json({ items: page, nextBefore: hasMore && page.length ? page[page.length - 1].at : null });
+  const page = items.slice(0, limit);
+  const hasMore = items.length > limit || events.length === limit + EXTRA || orders.length === limit + EXTRA;
+  const last = page[page.length - 1];
+  return NextResponse.json({ items: page, nextCursor: hasMore && last ? `${last.at}|${last.key}` : null });
 }
