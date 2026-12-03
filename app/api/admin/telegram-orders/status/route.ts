@@ -8,6 +8,7 @@ import { enforceDebtLimit } from "@/lib/cashdesk/debt";
 import { applyRating } from "@/lib/cashdesk/oversight";
 import { recordDepositAttempt } from "@/lib/cashdesk/depositAttempts";
 import { getClientIp } from "@/lib/security/rateLimit";
+import { serverT } from "@/lib/i18n/server";
 
 // BOSQICH D: depozit (Deposit) chaqiruvi uchun timeout — payout bilan bir
 // xil (8s). Timeout'da buyurtma deposit_status='pending'da qoladi, avtomatik
@@ -159,11 +160,15 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
         const nextAttempts = ((curRow as any)?.deposit_attempt_count ?? 0) + 1;
 
+        // 'failed' ham qulflanadi: 'failed' = API ANIQ rad etgan (Success:false)
+        // yoki so'rov avtorizatsiyada rad etilgan — ikkalasida ham pul harakat
+        // qilmagan, operator qayta urinishi mumkin. 'pending' (noma'lum natija)
+        // QULFLANMAYDI — super_admin qo'lda hal qiladi.
         const { data: locked, error: lockErr } = await admin
           .from("telegram_orders")
           .update({ deposit_status: "pending", deposit_attempt_count: nextAttempts })
           .eq("id", orderId)
-          .eq("deposit_status", "none")
+          .in("deposit_status", ["none", "failed"])
           .select("id");
 
         if (lockErr) {
@@ -210,21 +215,50 @@ export async function POST(req: NextRequest) {
           await recordDepositAttempt({ orderId, customerId, playerId, amount: Number(pendingOrder.amount), ok: true, error: null, ip: clientIp });
           autoProcessed = true;
         } else {
-          await recordDepositAttempt({ orderId, customerId, playerId, amount: Number(pendingOrder.amount), ok: false, error: result.error, ip: clientIp });
+          const failure = result;
+          const attemptError = failure.error === "api_rejected" ? `api_rejected:${failure.messageId ?? "?"}` : failure.error;
+          await recordDepositAttempt({ orderId, customerId, playerId, amount: Number(pendingOrder.amount), ok: false, error: attemptError, ip: clientIp });
 
-          // Transport-darajasidagi ANIQ xato (imzo/so'rov rad etildi) —
-          // pul kirmagani aniq, lekin kalit/sozlama muammosi — 'failed',
-          // tez orada qayta urinish ma'nosiz.
-          const TRANSPORT_ERRORS = ["signature_error_401", "signature_error_403", "request_failed", "not_configured"];
-          if (TRANSPORT_ERRORS.includes(result.error)) {
-            await admin.from("telegram_orders").update({ deposit_status: "failed", deposit_at: nowIso, deposit_response: { error: result.error } }).eq("id", orderId);
-            return NextResponse.json({ error: "cashdesk_failed", detail: result.error, depositStatus: "failed" }, { status: 502 });
+          // A) API ANIQ RAD ETDI (HTTP 200, Success !== true) — pul harakat
+          // qilmagan. 'failed' + to'liq javob (Message, MessageId). Buyurtma
+          // completed EMAS. Operator qayta urinishi mumkin; avtomatik qayta
+          // urinish YO'Q. Log'da faqat buyurtma id + Message/MessageId
+          // (mijoz ismi/telefoni/account_id yozilmaydi).
+          if (failure.error === "api_rejected") {
+            console.error("[deposit] kassa rad etdi:", `order=${orderId}`, `messageId=${failure.messageId ?? "?"}`, failure.message ?? "");
+            await admin.from("telegram_orders").update({ deposit_status: "failed", deposit_at: nowIso, deposit_response: (failure.response ?? { error: failure.error }) as any }).eq("id", orderId);
+            // Mijozga neytral xabar — ichki xato matni KO'RSATILMAYDI.
+            try {
+              const { data: cust } = await admin.from("customers").select("telegram_id").eq("id", customerId).maybeSingle();
+              if ((cust as any)?.telegram_id) await sendTelegramMessage((cust as any).telegram_id, serverT("uz", "cdx.depositNotDoneCustomer"));
+            } catch {
+              /* xabar best-effort */
+            }
+            return NextResponse.json(
+              { error: "cashdesk_failed", detail: "api_rejected", apiMessage: failure.message ?? null, apiMessageId: failure.messageId ?? null, depositStatus: "failed" },
+              { status: 502 }
+            );
           }
 
-          // API'ning o'zi "success:false" deb javob berdi — 'none'ga
-          // qaytaramiz (qayta urinsa bo'ladi), buyurtma completed emas.
-          await admin.from("telegram_orders").update({ deposit_status: "none", deposit_at: nowIso, deposit_response: { error: result.error } }).eq("id", orderId);
-          return NextResponse.json({ error: "cashdesk_failed", detail: result.error, depositStatus: "none" }, { status: 502 });
+          // B) Avtorizatsiya/sozlama darajasidagi ANIQ rad (imzo 401/403,
+          // kalit yo'q, HTTP xato) — so'rov qayta ishlanmagan, 'failed'.
+          const TRANSPORT_ERRORS = ["signature_error_401", "signature_error_403", "request_failed", "not_configured"];
+          if (TRANSPORT_ERRORS.includes(failure.error)) {
+            await admin.from("telegram_orders").update({ deposit_status: "failed", deposit_at: nowIso, deposit_response: { error: failure.error } }).eq("id", orderId);
+            return NextResponse.json({ error: "cashdesk_failed", detail: failure.error, depositStatus: "failed" }, { status: 502 });
+          }
+
+          // C) NATIJA NOMA'LUM — tarmoq xatosi (so'rov yetib borgan bo'lishi
+          // mumkin) yoki HTTP 200 bo'lib Success maydoni yo'q javob. Pul
+          // harakat qilgan bo'lishi MUMKIN -> 'pending'da QOLADI (timeout
+          // bilan bir xil qoida), avtomatik qayta urinish YO'Q, super_admin
+          // deposit-resolve-stuck orqali hal qiladi.
+          console.error("[deposit] natija noma'lum, pending qoldi:", `order=${orderId}`, failure.error);
+          await admin
+            .from("telegram_orders")
+            .update({ deposit_at: nowIso, deposit_response: { error: failure.error, response: failure.response ?? null } as any })
+            .eq("id", orderId);
+          return NextResponse.json({ error: "timeout_check_status", detail: failure.error, depositStatus: "pending" }, { status: 202 });
         }
         } // deposit_status ustuni mavjud bo'lsa (lock muvaffaqiyatli) — holat mashinasi tugadi
       }

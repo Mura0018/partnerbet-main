@@ -147,26 +147,46 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, payoutStatus: "success", summa: (result.data as any)?.summa ?? null });
   }
 
-  await recordPayoutAttempt({ customerId, playerId, ok: false, error: result.error, ip: getClientIp(req.headers) });
+  const failure = result;
+  const attemptError = failure.error === "api_rejected" ? `api_rejected:${failure.messageId ?? "?"}` : failure.error;
+  await recordPayoutAttempt({ customerId, playerId, ok: false, error: attemptError, ip: getClientIp(req.headers) });
+
+  // NATIJA NOMA'LUM — tarmoq xatosi (so'rov yetib borgan bo'lishi mumkin) yoki
+  // HTTP 200 bo'lib Success maydoni yo'q javob. Pul ketgan bo'lishi MUMKIN ->
+  // timeout bilan bir xil: 'pending'da qoladi, avtomatik qayta urinish YO'Q.
+  // (Avval network_error pastdagi "kod eskirgan" shoxiga tushib 'none'ga
+  // qaytardi — qayta urinishga ochiq edi.)
+  if (failure.error === "ambiguous_response" || failure.error === "network_error") {
+    console.error("[payout] natija noma'lum, pending qoldi:", `order=${orderId}`, failure.error);
+    await admin
+      .from("telegram_orders")
+      .update({ payout_at: nowIso, payout_response: { error: failure.error, response: failure.response ?? null } as any })
+      .eq("id", orderId);
+    return NextResponse.json({ ok: false, payoutStatus: "pending", error: "timeout_check_status", detail: failure.error }, { status: 202 });
+  }
 
   // Transport-darajasidagi ANIQ xato (imzo/so'rov rad etildi) — pul
   // ketmagani ANIQ, lekin kod bilan bog'liq emas (kalit/sozlama muammosi
   // bo'lishi mumkin) — 'failed', tez orada qayta urinish ma'nosiz.
   const TRANSPORT_ERRORS = ["signature_error_401", "signature_error_403", "request_failed", "not_configured"];
-  if (TRANSPORT_ERRORS.includes(result.error)) {
+  if (TRANSPORT_ERRORS.includes(failure.error)) {
     await admin
       .from("telegram_orders")
-      .update({ payout_status: "failed", payout_at: nowIso, payout_response: { error: result.error } })
+      .update({ payout_status: "failed", payout_at: nowIso, payout_response: { error: failure.error } })
       .eq("id", orderId);
-    return NextResponse.json({ ok: false, payoutStatus: "failed", error: result.error }, { status: 502 });
+    return NextResponse.json({ ok: false, payoutStatus: "failed", error: failure.error }, { status: 502 });
   }
 
-  // W2.4: qolgan holat — API'ning o'zi "success:false" deb ANIQ javob
-  // berdi (odatda noto'g'ri/eskirgan kod). Buyurtma BEKOR QILINMAYDI —
-  // payout_status 'none'ga qaytadi, mijozdan yangi kod so'raladi.
+  // W2.4: qolgan holat — API ANIQ rad etdi (HTTP 200, Success !== true;
+  // odatda noto'g'ri/eskirgan kod). Pul ketmagan. Buyurtma BEKOR QILINMAYDI
+  // va 'success' BO'LMAYDI — payout_status 'none'ga qaytadi, mijozdan yangi
+  // kod so'raladi (refresh-code oqimi 'none'ga tayanadi). To'liq javob
+  // (Message, MessageId) payout_response'ga yoziladi; log'da faqat
+  // buyurtma id + Message/MessageId.
+  console.error("[payout] kassa rad etdi:", `order=${orderId}`, `messageId=${failure.messageId ?? "?"}`, failure.message ?? "");
   await admin
     .from("telegram_orders")
-    .update({ payout_status: "none", payout_at: nowIso, payout_response: { error: result.error } })
+    .update({ payout_status: "none", payout_at: nowIso, payout_response: (failure.response ?? { error: failure.error }) as any })
     .eq("id", orderId);
 
   try {
@@ -181,5 +201,8 @@ export async function POST(req: NextRequest) {
     /* xabar best-effort */
   }
 
-  return NextResponse.json({ ok: false, payoutStatus: "none", error: "code_invalid", needsNewCode: true }, { status: 409 });
+  return NextResponse.json(
+    { ok: false, payoutStatus: "none", error: "code_invalid", needsNewCode: true, apiMessage: failure.message ?? null, apiMessageId: failure.messageId ?? null },
+    { status: 409 }
+  );
 }

@@ -83,6 +83,7 @@ export const dictionaries = {
       cd_sign401: "Kassa ma'lumotlari noto'g'ri. Sozlamalarda tekshiring.",
       cd_sign403: "Kassaga ruxsat yo'q. Sozlamalarda tekshiring.",
       cd_error: "Kassa xatosi",
+      cd_apiRejected: "Kassa rad etdi (pul o'tmadi): {msg} — kod {id}. Buyurtma bajarilmadi; sababni bartaraf qilib qayta urinishingiz mumkin.",
       reasonRequired: "Rad etish uchun sabab kiriting.",
       genericError: "Amal bajarilmadi. Qayta urining.",
       payoutDone: "💸 Pul platformadan allaqachon yechilgan (mijoz kodida). Mijoz kartasiga to'lang, so'ng \"Bajarildi\" bosing — qayta Payout bo'lmaydi.",
@@ -472,6 +473,11 @@ export const dictionaries = {
       eSave: "Saqlanmadi. Qayta urining.", eStatus: "Holat o'zgarmadi. Qayta urining.",
       confirmDelete: "O'chirishni tasdiqlaysizmi?", eDelete: "O'chirib bo'lmadi. Qayta urinib ko'ring.",
     },
+    cdx: {
+      depositNotDoneCustomer: "⚠️ DedPay\n\nHisobni to'ldirish hozircha bajarilmadi. Xavotir olmang — operator siz bilan bog'lanadi.",
+      limitAlertTitle: "🟥 DedPay — kassa limiti tugadi",
+      limitAlertBody: "Kassa: {name}\nAPI aytgan mavjud summa: {available} so'm\nVaqt: {time}\n\nDepozit rad etildi (kod 102301). Kassani to'ldirish kerak.",
+    },
     spb: {
       greetOwner: "Assalomu alaykum! Sizga tegishli operator hozir band bo'lishi mumkin. 🕒 Savolingizni yozib qoldiring — imkon qadar tez javob beramiz. 🙏",
       greetGeneral: "Assalomu alaykum! DedPay qo'llab-quvvatlash xizmatiga xush kelibsiz! 👋 Savolingizni yozing — operatorlarimiz tez orada javob beradi. 🙏",
@@ -857,6 +863,7 @@ export const dictionaries = {
       cd_sign401: "Неверные данные кассы. Проверьте в настройках.",
       cd_sign403: "Нет доступа к кассе. Проверьте в настройках.",
       cd_error: "Ошибка кассы",
+      cd_apiRejected: "Касса отклонила (деньги не прошли): {msg} — код {id}. Заказ не выполнен; устраните причину и повторите.",
       reasonRequired: "Укажите причину отклонения.",
       genericError: "Действие не выполнено. Попробуйте снова.",
       payoutDone: "💸 Деньги уже выведены с платформы (по коду клиента). Переведите на карту клиента, затем нажмите \"Выполнено\" — повторного Payout не будет.",
@@ -1245,6 +1252,11 @@ export const dictionaries = {
       cancel: "Отмена", save: "Сохранить", add: "Добавить", addNew: "Добавить новый реквизит",
       eSave: "Не сохранено. Попробуйте снова.", eStatus: "Статус не изменён. Попробуйте снова.",
       confirmDelete: "Подтвердите удаление?", eDelete: "Не удалось удалить. Попробуйте снова.",
+    },
+    cdx: {
+      depositNotDoneCustomer: "⚠️ DedPay\n\nПополнение счёта пока не выполнено. Не волнуйтесь — оператор свяжется с вами.",
+      limitAlertTitle: "🟥 DedPay — лимит кассы исчерпан",
+      limitAlertBody: "Касса: {name}\nДоступная сумма по API: {available} сум\nВремя: {time}\n\nДепозит отклонён (код 102301). Кассу нужно пополнить.",
     },
     spb: {
       greetOwner: "Здравствуйте! Ваш оператор сейчас может быть занят. 🕒 Оставьте свой вопрос — ответим как можно скорее. 🙏",
