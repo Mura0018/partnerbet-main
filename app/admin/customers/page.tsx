@@ -2,14 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import { formatPhone, formatDate } from "@/lib/format";
-import { Users, Search, X, Loader2, ChevronLeft, ChevronRight, Gift, EyeOff, Eye, RotateCcw, AlertTriangle, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { Users, Search, X, Loader2, ChevronLeft, ChevronRight, EyeOff, Eye, RotateCcw, AlertTriangle, CheckCircle2, Lock, Unlock, StickyNote, History } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
 import { Select } from "@/lib/ui/Select";
 import { useConfirm } from "@/lib/ui/useConfirm";
 import { VerificationSection } from "./VerificationSection";
-import { CustomerControls, type MoneyBlock } from "./CustomerControls";
+import { BlockDialog, NoteDialog, type MoneyBlock } from "./CustomerDialogs";
+import { StatusBadges } from "./StatusBadges";
 import { usePermission } from "@/lib/auth/permissions";
 
 type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean; verificationStatus?: string | null; moneyBlocked?: boolean; isHidden?: boolean };
@@ -24,6 +26,8 @@ type Detail = {
     nameOverride: { by: string | null; at: string; reason: string | null } | null;
     moneyBlock?: MoneyBlock;
     latestApiName?: string | null;
+    verificationStatus?: string | null;
+    isHidden?: boolean;
   };
   orders: Order[];
 };
@@ -63,9 +67,9 @@ export default function CustomersManager() {
   const canManage = usePermission("customers.manage") === true;
   const [busy, setBusy] = useState(false);
 
-  // W1.4: sabab (majburiy) + yuborilmoqda holati — "Ismni tasdiqlash" uchun.
-  const [nameConfirmReason, setNameConfirmReason] = useState("");
-  const [confirmingName, setConfirmingName] = useState(false);
+  // Tepa qatoridagi tugmalar: bloklash va izoh — kichik dialoglar.
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
   const load = async (p = page) => {
     setLoading(true);
@@ -93,10 +97,20 @@ export default function CustomersManager() {
 
   useEffect(() => { load(page); /* eslint-disable-next-line */ }, [page]);
 
-  const openDetail = async (id: string) => {
-    setDetailLoading(true);
-    setNameConfirmReason("");
-    setDetail({ customer: { id, full_name: null, phone: "", created_at: "", telegram_id: null, partnerName: null, ownerName: null, nameMismatch: null, nameOverride: null }, orders: [] });
+  // ?open=<id> — boshqa joydan (support chat kartasi) mijoz oynasini to'g'ridan-to'g'ri ochish.
+  useEffect(() => {
+    const id = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("open") : null;
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) void openDetail(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openDetail = async (id: string, silent = false) => {
+    if (!silent) {
+      setDetailLoading(true);
+      setBlockOpen(false);
+      setNoteOpen(false);
+      setDetail({ customer: { id, full_name: null, phone: "", created_at: "", telegram_id: null, partnerName: null, ownerName: null, nameMismatch: null, nameOverride: null }, orders: [] });
+    }
     try {
       const res = await fetch(`/api/admin/customers/detail?id=${id}`);
       const data = await res.json();
@@ -104,25 +118,10 @@ export default function CustomersManager() {
     } catch { /* ignore */ }
     setDetailLoading(false);
   };
-
-  // W1.4: "Ismni tasdiqlash" — sabab MAJBURIY (kim/qachon serverda, auth'dan yoziladi).
-  const confirmNameMismatch = async () => {
-    if (!detail || !nameConfirmReason.trim()) { toast.error(t("cus.reasonRequired")); return; }
-    setConfirmingName(true);
-    try {
-      const res = await fetch("/api/admin/customers/name-mismatch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerId: detail.customer.id, reason: nameConfirmReason.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { console.error("[customers] tasdiqlanmadi:", data.error); toast.error(t("cus.tConfirmFailed")); return; }
-      toast.success(t("cus.tConfirmed"));
-      setNameConfirmReason("");
-      await openDetail(detail.customer.id);
-      load(page);
-    } catch { toast.error(t("cus.tConnErr")); }
-    finally { setConfirmingName(false); }
+  // Amaldan keyin (qaror, ism, blok): oyna yopilmaydi/miltillamaydi, ro'yxat ham yangilanadi.
+  const refreshDetail = () => {
+    load(page);
+    if (detail?.customer.id) void openDetail(detail.customer.id, true);
   };
 
   const toggleSelect = (id: string) => setSelectedIds((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -284,7 +283,7 @@ export default function CustomersManager() {
         </div>
       )}
 
-      {/* Batafsil modal */}
+      {/* Batafsil oyna (qayta tartiblangan) */}
       {detail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-5" onClick={() => setDetail(null)}>
           <div className="w-full max-w-lg rounded-2xl border border-subtle bg-panel p-6 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -297,85 +296,75 @@ export default function CustomersManager() {
               <div className="py-8 text-center"><Loader2 size={20} className="animate-spin text-muted mx-auto" /></div>
             ) : (
               <>
+                {/* A) Tepa qismi — zich ma'lumot, holat belgilari, tugmalar */}
+                {detail.customer.moneyBlock?.blocked && (
+                  <div className="rounded-lg border border-[#FF6B85]/50 bg-[#FF6B85]/10 px-3 py-2 mb-3 text-[12px] text-[#FF6B85]">
+                    <div className="flex items-center gap-1.5 font-semibold"><Lock size={13} /> {t("cus.cBlockedTitle")}</div>
+                    <div className="text-white/85 mt-0.5">
+                      {detail.customer.moneyBlock.by ?? "—"} · {detail.customer.moneyBlock.at ? fmtDate(detail.customer.moneyBlock.at) : "—"}
+                      {detail.customer.moneyBlock.reason && <> · {detail.customer.moneyBlock.reason}</>}
+                    </div>
+                  </div>
+                )}
                 <div className="rounded-xl glass-card p-4 mb-4">
-                  <div className="text-[16px] font-bold">{detail.customer.full_name || "—"}</div>
-                  <div className="text-[13px] text-muted mt-0.5">{formatPhone(detail.customer.phone)}</div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[12px] text-muted">
-                    <span>{t("cus.belongs")} <span className="text-white">{detail.customer.partnerName || t("cus.platformShort")}</span></span>
-                    <span>{t("cus.owner")} <span className="text-white">{detail.customer.ownerName || t("cus.notAssigned")}</span></span>
-                    <span>{t("cus.registered")} <span className="text-white">{detail.customer.created_at ? fmtDate(detail.customer.created_at) : "—"}</span></span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[16px] font-bold mr-1">{detail.customer.full_name || "—"}</span>
+                    <StatusBadges c={detail.customer} />
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[12px] text-muted">
+                    <span className="text-white">{formatPhone(detail.customer.phone)}</span>
                     {detail.customer.telegram_id != null && <span>{t("cus.tgId")} <span className="text-white font-mono">{detail.customer.telegram_id}</span></span>}
+                    <span>{t("cus.registered")} <span className="text-white">{detail.customer.created_at ? fmtDate(detail.customer.created_at) : "—"}</span></span>
+                    <span>{t("cus.owner")} <span className="text-white">{detail.customer.ownerName || t("cus.notAssigned")}</span></span>
+                    <span>{t("cus.belongs")} <span className="text-white">{detail.customer.partnerName || t("cus.platformShort")}</span></span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <Link href={`/admin/customers/${detail.customer.id}/history`}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-subtle text-[12px] hover:bg-white/5">
+                      <History size={13} /> {t("cus.uHistory")}
+                    </Link>
+                    <button onClick={() => setBlockOpen(true)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] ${detail.customer.moneyBlock?.blocked ? "border-[#4ADE80]/40 text-[#4ADE80]" : "border-[#FF6B85]/40 text-[#FF6B85]"}`}>
+                      {detail.customer.moneyBlock?.blocked ? <><Unlock size={13} /> {t("cus.uUnblock")}</> : <><Lock size={13} /> {t("cus.uBlock")}</>}
+                    </button>
+                    <button onClick={() => setNoteOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-subtle text-[12px] hover:bg-white/5">
+                      <StickyNote size={13} /> {t("cus.uNote")}
+                    </button>
                   </div>
                 </div>
 
-                {/* W1.4: ism mos kelmagani sababli bloklangan — operator qo'lda tasdiqlaydi (sabab majburiy). */}
-                {detail.customer.nameMismatch && (
-                  <div className="rounded-xl border border-[#F4C76A]/40 bg-[#F4C76A]/10 p-4 mb-4">
-                    <div className="flex items-center gap-2 mb-2.5 text-[#F4C76A]">
-                      <AlertTriangle size={16} className="shrink-0" />
-                      <span className="font-semibold text-[13px]">{t("cus.nameMismatchTitle")}</span>
-                    </div>
-                    <div className="text-[12px] text-white/90 mb-1">
-                      {t("cus.registeredName")}: <span className="font-semibold">{detail.customer.nameMismatch.registered_name || "—"}</span>
-                    </div>
-                    <div className="text-[12px] text-white/90 mb-3">
-                      {t("cus.playerNameLab")}: <span className="font-semibold">{detail.customer.nameMismatch.player_name}</span>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={nameConfirmReason}
-                      onChange={(e) => setNameConfirmReason(e.target.value)}
-                      placeholder={t("cus.reasonPh")}
-                      className="w-full bg-white/5 border border-subtle rounded-lg py-2 px-3 text-[12px] outline-none focus:border-accent mb-2.5"
-                    />
-                    <button
-                      onClick={confirmNameMismatch}
-                      disabled={confirmingName || !nameConfirmReason.trim()}
-                      className="w-full py-2 rounded-lg bg-[#4ADE80]/15 border border-[#4ADE80]/40 text-[#4ADE80] font-semibold text-[12.5px] disabled:opacity-50 flex items-center justify-center gap-1.5"
-                    >
-                      {confirmingName ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} {t("cus.confirmName")}
-                    </button>
-                  </div>
-                )}
-
                 {detail.customer.nameOverride && (
-                  <div className="rounded-xl border border-[#4ADE80]/30 bg-[#4ADE80]/10 p-3.5 mb-4 text-[12px] text-[#4ADE80]">
-                    <div className="flex items-center gap-1.5 font-semibold mb-1">
-                      <CheckCircle2 size={14} /> {t("cus.nameOverridden")} — {fmtDate(detail.customer.nameOverride.at)}
-                      {detail.customer.nameOverride.by && <span> ({t("cus.nameOverriddenBy")}: {detail.customer.nameOverride.by})</span>}
-                    </div>
+                  <div className="rounded-lg border border-[#4ADE80]/30 bg-[#4ADE80]/10 px-3 py-2 mb-4 text-[11.5px] text-[#4ADE80]">
+                    <CheckCircle2 size={12} className="inline mr-1" />{t("cus.nameOverridden")} — {fmtDate(detail.customer.nameOverride.at)}
+                    {detail.customer.nameOverride.by && <> ({t("cus.nameOverriddenBy")}: {detail.customer.nameOverride.by})</>}
                     {detail.customer.nameOverride.reason && <div className="text-white/80">{detail.customer.nameOverride.reason}</div>}
                   </div>
                 )}
 
-                {/* 0108: profil tasdiqlash — faqat customers.verify ruxsati bo'lsa ko'rinadi */}
-                {detail.customer.id && <VerificationSection customerId={detail.customer.id} onDecided={() => { load(page); void openDetail(detail.customer.id); }} />}
-
-                {/* 0109: ism, pul bloki, izoh, tarix */}
+                {/* B) YAGONA "Tasdiqlash" bloki: ismlar, tahrir, 0091 override, belgilar, skrinshot, qaror */}
                 {detail.customer.id && (
-                  <CustomerControls
+                  <VerificationSection
                     customerId={detail.customer.id}
                     fullName={detail.customer.full_name}
-                    apiName={detail.customer.latestApiName ?? null}
-                    moneyBlock={detail.customer.moneyBlock ?? null}
-                    onChanged={() => { load(page); void openDetail(detail.customer.id); }}
+                    latestApiName={detail.customer.latestApiName ?? null}
+                    nameMismatch={detail.customer.nameMismatch}
+                    onChanged={refreshDetail}
+                    onOpenCustomer={(cid) => void openDetail(cid)}
                   />
                 )}
 
-                {/* BONUS uchun joy — hozir funksiya YO'Q, keyingi bosqichda qo'shiladi */}
-                <div className="rounded-xl border border-dashed border-subtle bg-white/[0.02] p-4 mb-4 flex items-center gap-3">
-                  <Gift size={18} className="text-[#F4C76A] shrink-0" />
-                  <div className="text-[12px] text-muted">
-                    <span className="text-white font-medium">{t("cus.bonusTitle")}</span> {t("cus.bonusHint")}
-                  </div>
+                {/* D) Buyurtma tarixi — oxirgi 3 tasi; "Hammasi" tarix sahifasini buyurtmalar filtri bilan ochadi */}
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[12px] font-semibold text-muted uppercase tracking-wide">{t("cus.orderHistory")} ({detail.orders.length})</div>
+                  {detail.orders.length > 3 && (
+                    <Link href={`/admin/customers/${detail.customer.id}/history?type=order`} className="text-[12px] text-[#7db8ff]">{t("cus.uAllOrders")}</Link>
+                  )}
                 </div>
-
-                <div className="text-[12px] font-semibold text-muted uppercase tracking-wide mb-2">{t("cus.orderHistory")} ({detail.orders.length})</div>
                 {detail.orders.length === 0 ? (
                   <p className="text-[13px] text-muted">{t("cus.noOrders")}</p>
                 ) : (
                   <div className="space-y-1.5">
-                    {detail.orders.map((o) => {
+                    {detail.orders.slice(0, 3).map((o) => {
                       const st = STATUS[o.status] ?? STATUS.pending;
                       return (
                         <div key={o.id} className="flex items-center justify-between gap-3 rounded-lg glass-card px-3 py-2">
@@ -395,6 +384,16 @@ export default function CustomersManager() {
               </>
             )}
           </div>
+          {blockOpen && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <BlockDialog customerId={detail.customer.id} blocked={!!detail.customer.moneyBlock?.blocked} onClose={() => setBlockOpen(false)} onDone={refreshDetail} />
+            </div>
+          )}
+          {noteOpen && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <NoteDialog customerId={detail.customer.id} onClose={() => setNoteOpen(false)} />
+            </div>
+          )}
         </div>
       )}
       {confirmDialog}
