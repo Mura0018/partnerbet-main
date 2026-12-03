@@ -89,10 +89,10 @@ export async function POST(req: NextRequest) {
     const fields = extractPlayerFields(lookup.data);
     playerName = fields.name;
     currencyId = fields.currencyId;
-    if (!playerName) console.warn("[miniapp/orders] Users javobida ism yo'q, kalitlar:", responseKeys(lookup.data));
+    if (!playerName) console.warn("[miniapp/orders] kassa Users javobida ism maydoni topilmadi; javob maydonlari:", responseKeys(lookup.data));
   } else if (lookup.error === "not_configured" || lookup.error === "network_error" || lookup.error === "request_failed") {
     // Buyurtma bloklanmaydi (eski xatti-harakat), lekin sabab endi jim qolmaydi.
-    console.warn("[miniapp/orders] ism qidiruvi bajarilmadi:", lookup.error);
+    console.warn("[miniapp/orders] kassa Users so'rovi bajarilmadi, buyurtma ismsiz yaratiladi; kod:", lookup.error);
   } else if (lookup.error !== "not_configured" && lookup.error !== "network_error" && lookup.error !== "request_failed") {
     return NextResponse.json({ error: "player_not_found" }, { status: 404 });
   }
@@ -215,10 +215,13 @@ export async function POST(req: NextRequest) {
   try {
     const cashdeskId = await resolveOrderCashdesk(ownerOperatorId);
     if (cashdeskId) {
-      await supabase.from("telegram_orders").update({ cashdesk_id: cashdeskId }).eq("id", order.id);
+      // Supabase xatoni TASHLAMAYDI — qaytarilgan error tekshirilmasa, kassa
+      // biriktirilmay qolishi jim o'tardi (depozit standart kassaga ketadi).
+      const { error: cdErr } = await supabase.from("telegram_orders").update({ cashdesk_id: cashdeskId }).eq("id", order.id);
+      if (cdErr) console.error("[miniapp/orders] kassa biriktirilmadi:", cdErr.code, cdErr.message);
     }
-  } catch {
-    /* kassa biriktirish best-effort */
+  } catch (e) {
+    console.error("[miniapp/orders] kassa tanlash yiqildi:", (e as Error)?.message ?? "");
   }
 
   // 4-BOSQICH: egasi bор mijoz buyurtmasiga SLA (javob berish muddati).
@@ -228,12 +231,13 @@ export async function POST(req: NextRequest) {
   if (ownerOperatorId) {
     try {
       const slaMin = await getSlaMinutes();
-      await supabase
+      const { error: slaErr } = await supabase
         .from("telegram_orders")
         .update({ sla_deadline: new Date(Date.now() + slaMin * 60000).toISOString() })
         .eq("id", order.id);
-    } catch {
-      /* SLA best-effort */
+      if (slaErr) console.error("[miniapp/orders] SLA yozilmadi:", slaErr.code, slaErr.message);
+    } catch (e) {
+      console.error("[miniapp/orders] SLA yiqildi:", (e as Error)?.message ?? "");
     }
   }
 
@@ -270,7 +274,19 @@ export async function POST(req: NextRequest) {
   });
 }
 
+// Kutilmagan istisno jim 500 (HTML) bo'lib qolmasin: sabab log'ga (maxfiy
+// ma'lumotsiz), javobda aniq kod — mijoz ekrani "qayta urinish" ko'rsatadi.
 export async function GET(req: NextRequest) {
+  try {
+    return await listOrders(req);
+  } catch (e) {
+    const err = e as { name?: string; message?: string };
+    console.error("[miniapp/orders] GET yiqildi:", err?.name ?? "unknown", err?.message ?? "");
+    return NextResponse.json({ error: "orders_load_failed" }, { status: 500 });
+  }
+}
+
+async function listOrders(req: NextRequest) {
   const botToken = await getApiCredential("telegram_bot_token");
   if (!botToken) return NextResponse.json({ error: "not_configured" }, { status: 500 });
 
@@ -295,12 +311,19 @@ export async function GET(req: NextRequest) {
     // payout_status/payout_attempt_count ustunlari hali yo'q (migratsiya
     // 0092 qo'yilmagan) — eski qisqa ustun ro'yxati bilan qayta so'raymiz,
     // aks holda mijozning butun buyurtma tarixi BO'SH ko'rinib qolardi.
-    ({ data: orders } = await supabase
+    console.warn("[miniapp/orders] to'liq ustunlar bilan so'rov yiqildi:", ordersError.code, ordersError.message);
+    let fallbackError: any;
+    ({ data: orders, error: fallbackError } = await supabase
       .from("telegram_orders")
       .select(BASE_COLUMNS)
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false })
       .limit(50));
+    if (fallbackError) {
+      // Avval bu xato yutilib, mijozga jim BO'SH ro'yxat qaytardi.
+      console.error("[miniapp/orders] zaxira so'rov ham yiqildi:", fallbackError.code, fallbackError.message);
+      return NextResponse.json({ error: "orders_load_failed", code: fallbackError.code ?? null }, { status: 500 });
+    }
   }
 
   // F2b: kartaning orqa tomonida "qaysi operator" ko'rsatish uchun operator
@@ -310,7 +333,8 @@ export async function GET(req: NextRequest) {
   );
   const nameById = new Map<string, string>();
   if (opIds.length) {
-    const { data: profs } = await supabase.from("profiles").select("id, display_name, full_name").in("id", opIds);
+    const { data: profs, error: profErr } = await supabase.from("profiles").select("id, display_name, full_name").in("id", opIds);
+    if (profErr) console.warn("[miniapp/orders] operator ismlari o'qilmadi:", profErr.code, profErr.message);
     for (const p of profs ?? []) nameById.set(p.id, p.display_name || p.full_name || "Operator");
   }
 
@@ -320,11 +344,12 @@ export async function GET(req: NextRequest) {
   const orderIds = (orders ?? []).map((o: any) => o.id);
   const confirmedIds = new Set<string>();
   if (orderIds.length) {
-    const { data: confirmations } = await supabase
+    const { data: confirmations, error: confErr } = await supabase
       .from("order_confirmations")
       .select("order_id")
       .in("order_id", orderIds)
       .eq("confirmed", true);
+    if (confErr) console.warn("[miniapp/orders] tasdiqlar o'qilmadi:", confErr.code, confErr.message);
     for (const c of (confirmations ?? []) as any[]) confirmedIds.add(c.order_id);
   }
 

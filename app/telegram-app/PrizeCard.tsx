@@ -55,9 +55,16 @@ export function PrizeCard({ initData }: { initData: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData }),
       });
-      const d = await res.json();
-      if (!res.ok || !d.ok) {
-        setError(d.error === "promo_disabled" ? t("pz.ePromoOff") : t("pz.eGeneric"));
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.ok) {
+        // Aniq sabab (ichki texnik kod mijozga ko'rsatilmaydi — u server log'ida).
+        const e = d?.error;
+        setError(
+          e === "promo_disabled" ? t("pz.ePromoOff")
+          : e === "not_registered" || e === "invalid_request" ? t("pz.eSession")
+          : e === "claim_failed" ? t("pz.eClaimFailed")
+          : t("pz.eGeneric")
+        );
         return;
       }
       setCard(d.card);
