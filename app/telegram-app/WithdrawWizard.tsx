@@ -108,6 +108,7 @@ export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls, onVer
       if (!res.ok) {
         // 0108: server to'sig'i — generic xato emas, ota ekran aniq holatni ko'rsatadi.
         if (d.error === "verification_required") { onVerificationRequired?.(String(d.status ?? "unverified")); return; }
+        if (d.error === "money_blocked") { onVerificationRequired?.("money_blocked"); return; }
         if (d.error === "withdraw_disabled") setError(t("wz.eWithdrawOff"));
         else if (d.error === "too_many_pending_orders") setError(t("wz.ePending"));
         else if (d.error === "player_not_found") setError(t("wz.ePlayerNF"));

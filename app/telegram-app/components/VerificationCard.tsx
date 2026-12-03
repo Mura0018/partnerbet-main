@@ -21,6 +21,9 @@ export type VerificationInfo = {
   lastSubmittedAt: string | null;
   rejectReason: string | null;
   savedPlayerId: string | null;
+  // 0109: xodim pul amallarini qo'lda yopgan (sabab mijozga ko'rsatilmaydi).
+  moneyBlocked?: boolean;
+  fullName?: string | null;
 };
 
 export const VERIFICATION_CARD_ID = "verification-card";
@@ -97,6 +100,8 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
 }) {
   const { t } = useLocale();
   const [playerId, setPlayerId] = useState("");
+  // 0109: mijoz ismini o'zi tuzatadi (faqat unverified / rejected holatda).
+  const [fullName, setFullName] = useState("");
   const [account, setAccount] = useState<File | null>(null);
   const [history, setHistory] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,6 +113,10 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
     if (info?.savedPlayerId && !playerId) setPlayerId(info.savedPlayerId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info?.savedPlayerId]);
+  useEffect(() => {
+    if (info?.fullName && !fullName) setFullName(info.fullName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info?.fullName]);
 
   if (!info || !info.ready || info.status === "approved") {
     if (info?.ready && info.status === "approved") {
@@ -134,6 +143,7 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
     setError("");
     if (!/^\d{1,20}$/.test(playerId.trim())) { setError(t("vrf.eId")); return; }
     if (!account || !history) { setError(t("vrf.eFiles")); return; }
+    if (fullName.trim().split(/\s+/).filter(Boolean).length < 2) { setError(t("vrf.eName")); return; }
     sendingRef.current = true;
     setBusy(true);
     try {
@@ -141,6 +151,7 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
       const fd = new FormData();
       fd.append("initData", getInitData());
       fd.append("playerId", playerId.trim());
+      fd.append("fullName", fullName.trim());
       fd.append("account", a, "account");
       fd.append("history", h, "history");
       const res = await fetch("/api/telegram/miniapp/verification", { method: "POST", body: fd });
@@ -149,6 +160,8 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
         const e = d?.error;
         setError(
           e === "player_not_found" ? t("vrf.ePlayerNotFound")
+          : e === "invalid_name" ? t("vrf.eName")
+          : e === "name_locked" ? t("vrf.eNameLocked")
           : e === "daily_limit" ? t("vrf.eDaily")
           : e === "already_pending" ? t("vrf.pendingTitle")
           : e === "file_too_large" ? t("vrf.eSize")
@@ -201,6 +214,10 @@ export function VerificationCard({ info, getInitData, onChanged, inputCls, butto
             <li>{t("vrf.step1")}</li>
             <li>{t("vrf.step2")}</li>
           </ol>
+          <label className="block text-[12px] text-[#93a5ba] mb-1.5">{t("vrf.fullName")}</label>
+          <input className={`${inputCls} mb-1`} value={fullName} disabled={busy} maxLength={150}
+            onChange={(e) => setFullName(e.target.value)} placeholder={t("tg.phFullNameReq")} />
+          <p className="text-[10.5px] text-[#93a5ba] mb-3">{t("vrf.fullNameHint")}</p>
           <label className="block text-[12px] text-[#93a5ba] mb-1.5">{t("vrf.playerId")}</label>
           <input className={`${inputCls} mb-3`} inputMode="numeric" placeholder={t("tg.accIdPh")} value={playerId} disabled={busy}
             onChange={(e) => setPlayerId(e.target.value.replace(/\D/g, "").slice(0, 20))} />
@@ -231,7 +248,13 @@ export function VerificationBlock({ status, rejectReason, onGoProfile, buttonCls
   const { t } = useLocale();
   return (
     <div className="rounded-2xl bg-[var(--surf-2)] border m-divider p-4 text-center">
-      {status === "pending" ? (
+      {status === "money_blocked" ? (
+        <>
+          <XCircle size={26} className="mx-auto text-[#FF6B85] mb-2" />
+          <div className="text-[14px] font-bold mb-1">{t("vrf.moneyBlockedTitle")}</div>
+          <p className="text-[12px] text-[#93a5ba]">{t("vrf.moneyBlockedSub")}</p>
+        </>
+      ) : status === "pending" ? (
         <>
           <Clock size={26} className="mx-auto text-[#F4C76A] mb-2" />
           <div className="text-[14px] font-bold mb-1">{t("vrf.pendingTitle")}</div>

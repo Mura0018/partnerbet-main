@@ -58,6 +58,19 @@ export async function GET(req: NextRequest) {
     const { data: vs, error: vsErr } = await admin.from("customers").select("verification_status, verified_at").eq("id", id).maybeSingle();
     if (!vsErr) verificationStatus = (vs as any)?.verification_status ?? null;
   }
+  // Eng so'nggi arizadagi API ismi (ismni tahrirlashda ma'lumot uchun ko'rinadi).
+  let latestApiName: string | null = null;
+  {
+    const { data: lr, error: lrErr } = await admin
+      .from("customer_verification_requests")
+      .select("api_name")
+      .eq("customer_id", id)
+      .order("submitted_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!lrErr) latestApiName = (lr as any)?.api_name ?? null;
+  }
+
   // 0109: qo'lda pul bloki (alohida so'rov — ustun yo'q bo'lsa javob buzilmasin).
   let moneyBlock: { blocked: boolean; reason: string | null; at: string | null; by: string | null } | null = null;
   {
@@ -95,6 +108,7 @@ export async function GET(req: NextRequest) {
       nameMismatch: pendingMismatch ?? null,
       verificationStatus,
       moneyBlock,
+      latestApiName,
       nameOverride: (c as any).name_override_by
         ? { by: nameOverrideByName, at: (c as any).name_override_at, reason: (c as any).name_override_reason }
         : null,

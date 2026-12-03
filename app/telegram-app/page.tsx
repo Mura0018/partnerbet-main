@@ -963,6 +963,8 @@ export default function TelegramAppPage() {
           setError(t("tg.noMethodInfo"));
         } else if (data.error === "temporarily_blocked") {
           setError(t("tg.eBlocked"));
+        } else if (data.error === "money_blocked") {
+          setVerification((v) => (v ? { ...v, ready: true, moneyBlocked: true } : { ready: true, status: "approved", lastSubmittedAt: null, rejectReason: null, savedPlayerId: null, moneyBlocked: true }));
         } else if (data.error === "verification_required") {
           // Server to'sig'i (0108) — generic xato emas, aniq holat ekrani.
           setVerification((v) => ({ ready: true, status: data.status ?? "unverified", lastSubmittedAt: v?.lastSubmittedAt ?? null, rejectReason: v?.rejectReason ?? null, savedPlayerId: v?.savedPlayerId ?? null }));
@@ -1242,7 +1244,9 @@ export default function TelegramAppPage() {
     setScreen("menu");
     setTimeout(() => document.getElementById(VERIFICATION_CARD_ID)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   };
-  const verificationBlocked = !!verification && verification.ready && verification.status !== "approved";
+  // Qo'lda blok (0109) yoki tasdiqlanmaganlik — ikkalasida ham pul amali yopiq, xabar boshqa-boshqa.
+  const verificationBlocked = !!verification && verification.ready && (verification.status !== "approved" || verification.moneyBlocked === true);
+  const blockStatus = verification?.moneyBlocked ? "money_blocked" : verification?.status ?? "unverified";
 
   const navigateTab = (s: string) => {
     if (s === "support") { void openSupport(null); return; }
@@ -1965,7 +1969,7 @@ export default function TelegramAppPage() {
         <div className="relative z-10">
         <ScreenHeader title={t("tg.topupTitle")} onBack={() => setScreen("menu")} onHome={() => setScreen("menu")} />
         {verificationBlocked ? (
-          <VerificationBlock status={verification!.status} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
+          <VerificationBlock status={blockStatus} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
         ) : (
         <div>
           <div className="flex items-center gap-1.5 mb-4">
@@ -2078,7 +2082,7 @@ export default function TelegramAppPage() {
         <div className="relative z-10">
         <ScreenHeader title={t("tg.withdrawTitle")} onBack={() => setScreen("menu")} onHome={() => setScreen("menu")} />
         {verificationBlocked ? (
-          <VerificationBlock status={verification!.status} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
+          <VerificationBlock status={blockStatus} rejectReason={verification!.rejectReason} onGoProfile={goVerification} buttonCls={buttonCls} />
         ) : (
         <>
         <WithdrawCodeGuide />
@@ -2087,7 +2091,7 @@ export default function TelegramAppPage() {
           inputCls={inputCls}
           buttonCls={buttonCls}
           onDone={() => { setSuccessLabel("Pul yechish"); resetForms(); setScreen("order-success"); }}
-          onVerificationRequired={(st) => setVerification((v) => ({ ready: true, status: (st as VerificationInfo["status"]) ?? "unverified", lastSubmittedAt: v?.lastSubmittedAt ?? null, rejectReason: v?.rejectReason ?? null, savedPlayerId: v?.savedPlayerId ?? null }))}
+          onVerificationRequired={(st) => setVerification((v) => st === "money_blocked" ? (v ? { ...v, ready: true, moneyBlocked: true } : { ready: true, status: "approved", lastSubmittedAt: null, rejectReason: null, savedPlayerId: null, moneyBlocked: true }) : ({ ...(v ?? { lastSubmittedAt: null, rejectReason: null, savedPlayerId: null }), ready: true, status: (st as VerificationInfo["status"]) ?? "unverified" }))}
         />
         </>
         )}
