@@ -1,6 +1,8 @@
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { sendTelegramMessage } from "@/lib/telegram/notify";
 import { fillRoleIds } from "@/lib/cashdesk/fillers";
+import { serverT } from "@/lib/i18n/server";
+import { getTimezone } from "@/lib/site/timezone";
 
 // Past balans -> Telegram xabari (best-effort). Xato yuborish hech qachon
 // oqimni bloklamaydi. Takroriy spam cheklovi CHAQIRUVCHIDA:
@@ -16,12 +18,9 @@ import { fillRoleIds } from "@/lib/cashdesk/fillers";
 // chat_id bo'yicha deduplikatsiya: bir odam ikki shartga tushsa ham bitta xabar.
 // 2-auditoriya so'rovi xato bersa (masalan 0102 hali qo'yilmagan) — faqat
 // 1-auditoriyaga yuboriladi.
-export async function notifyLowBalance(
-  cashdeskId: string,
-  cashdeskName: string,
-  balance: number | null,
-  threshold: number
-): Promise<void> {
+// Auditoriya (super_admin + shu kassaning to'ldiruvchilari) — past qoldiq
+// va limit tugashi xabarlari uchun UMUMIY.
+async function lowBalanceRecipients(cashdeskId: string): Promise<Set<number>> {
   const admin = createAdminClient();
   const chatIds = new Set<number>();
 
@@ -80,15 +79,54 @@ export async function notifyLowBalance(
     /* 0102 yo'q yoki DB xatosi — faqat super_admin'larga ketadi */
   }
 
+  return chatIds;
+}
+
+// Past qoldiq. `available` — kassaning MAVJUD limiti (API "Limit" maydoni;
+// "Balance" sarflanadigan pul emas — limit tugaganda depozit rad etiladi).
+export async function notifyLowBalance(
+  cashdeskId: string,
+  cashdeskName: string,
+  available: number | null,
+  threshold: number
+): Promise<void> {
+  const chatIds = await lowBalanceRecipients(cashdeskId);
   if (chatIds.size === 0) return;
 
-  const balStr = balance == null ? "?" : balance.toLocaleString("ru-RU");
+  const availStr = available == null ? "?" : available.toLocaleString("ru-RU");
   const text =
-    `🟥 DedPay — past balans\n\n` +
+    `🟥 DedPay — kassa limiti kam qoldi\n\n` +
     `Kassa: ${cashdeskName}\n` +
-    `Balans: ${balStr} so'm\n` +
+    `Mavjud limit: ${availStr} so'm\n` +
     `Chegara: ${threshold.toLocaleString("ru-RU")} so'm\n\n` +
     `Kassani to'ldirish kerak.`;
+
+  await Promise.allSettled([...chatIds].map((c) => sendTelegramMessage(c, text, undefined)));
+}
+
+// Depozit 102301 ("Превышен лимит пополнения") bilan rad etildi — kassa
+// limiti tugagan. Xabarda: qaysi kassa, API aytgan mavjud summa, vaqt.
+export async function notifyLimitExceeded(
+  cashdeskId: string,
+  cashdeskName: string,
+  available: number | null
+): Promise<void> {
+  const chatIds = await lowBalanceRecipients(cashdeskId);
+  if (chatIds.size === 0) return;
+
+  let time: string;
+  try {
+    time = new Date().toLocaleString("ru-RU", { timeZone: await getTimezone() });
+  } catch {
+    time = new Date().toISOString();
+  }
+  const text =
+    `${serverT("uz", "cdx.limitAlertTitle")}\n\n` +
+    serverT("uz", "cdx.limitAlertBody", {
+      name: cashdeskName,
+      available: available == null ? "?" : available.toLocaleString("ru-RU"),
+      time,
+    });
 
   await Promise.allSettled([...chatIds].map((c) => sendTelegramMessage(c, text, undefined)));
 }

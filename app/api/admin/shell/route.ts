@@ -225,8 +225,9 @@ export async function GET() {
               const creds = await getCashdeskCredsById(d.id);
               if (!creds) return false;
               const r = await getCashdeskBalance(creds);
-              if (!r.ok || r.data.Balance == null) return false;
-              return Number(r.data.Balance) < Number(d.low_balance_threshold);
+              // Past qoldiq MAVJUD LIMIT ("Limit") bo'yicha — "Balance" sarflanadigan pul emas.
+              if (!r.ok || r.data.Limit == null) return false;
+              return Number(r.data.Limit) < Number(d.low_balance_threshold);
             }),
           );
           return results.filter((x) => x.status === "fulfilled" && x.value).length;

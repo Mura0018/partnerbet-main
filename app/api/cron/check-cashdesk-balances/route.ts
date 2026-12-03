@@ -18,9 +18,11 @@ import { handleLowBalanceAlert, isLowBalance } from "@/lib/cashdesk/lowBalanceAl
 //     qolganlarini kutdirmaydi.
 //  2) Har kassa uchun cashdesk_balance_snapshots qatori (threshold'i
 //     yo'qlari ham — tarix to'liq; xato bo'lsa ham ok=false + error).
-//  3) Past balans alerti — lib/cashdesk/lowBalanceAlert.ts (atomik,
+//  3) Past qoldiq alerti — lib/cashdesk/lowBalanceAlert.ts (atomik,
 //     har kassa o'z qatorini qulflaydi -> parallel ishlash xavfsiz).
-//     Xabar faqat threshold'i borlarga.
+//     Xabar faqat threshold'i borlarga. Shart MAVJUD LIMIT (API "Limit",
+//     snapshot credit_limit) bo'yicha — "Balance" sarflanadigan pul emas.
+//     Snapshot ikkalasini ham yozishda davom etadi.
 // =========================================================
 
 // Eng yomon holat: ro'yxat so'rovi + 5s (parallel balanslar) + snapshot/
@@ -68,7 +70,7 @@ async function fetchDeskBalance(deskId: string): Promise<Fetched> {
 async function processDesk(admin: SupabaseClient, desk: Desk): Promise<DeskOutcome> {
   const threshold = desk.low_balance_threshold != null ? Number(desk.low_balance_threshold) : null;
   const fetched = await fetchDeskBalance(desk.id);
-  const isLow = fetched.ok && isLowBalance(fetched.balance, threshold);
+  const isLow = fetched.ok && isLowBalance(fetched.creditLimit, threshold);
 
   let snapshotError = false;
   try {
@@ -91,7 +93,7 @@ async function processDesk(admin: SupabaseClient, desk: Desk): Promise<DeskOutco
     const outcome = await handleLowBalanceAlert(admin, {
       id: desk.id,
       name: desk.name,
-      balance: fetched.balance,
+      available: fetched.creditLimit,
       threshold,
     });
     notified = outcome === "notified";
