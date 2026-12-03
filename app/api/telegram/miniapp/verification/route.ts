@@ -1,0 +1,212 @@
+import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
+import { getApiCredential } from "@/lib/auth/apiCredentials";
+import { resolveCustomerContext } from "@/lib/telegram/resolveCustomer";
+import { createAdminClient } from "@/lib/supabaseAdmin";
+import { checkAndRecordRateLimit, getClientIp } from "@/lib/security/rateLimit";
+import { findCashdeskPlayer } from "@/lib/cashdesk/client";
+import { extractPlayerFields } from "@/lib/cashdesk/playerFields";
+import { matchCustomerName } from "@/lib/customers/nameMatch";
+import {
+  VERIFICATION_BUCKET,
+  VERIFICATION_DAILY_LIMIT,
+  VERIFICATION_MAX_BYTES,
+  detectImageType,
+  readVerificationStatus,
+  verificationPath,
+} from "@/lib/verification/server";
+
+// =========================================================
+// Mijoz profilini tasdiqlash arizasi (mini app).
+//  POST — multipart: initData, playerId, account (fayl), history (fayl)
+//  GET  — ?initData= : holat, oxirgi ariza vaqti, rad sababi, saqlangan ID
+//
+// MAXFIYLIK: fayllar to'g'ridan-to'g'ri Storage'ga emas, SHU marshrut orqali
+// o'tadi; yo'lni server belgilaydi. Skrinshot yo'li/nomi/mazmuni log'ga
+// tushmaydi. Mijozga ichki xato matni qaytmaydi (faqat kod).
+// =========================================================
+
+const USERS_TIMEOUT_MS = 8000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
+  return Promise.race([p, new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms))]);
+}
+
+export async function POST(req: NextRequest) {
+  const botToken = await getApiCredential("telegram_bot_token");
+  if (!botToken) return NextResponse.json({ error: "not_configured" }, { status: 500 });
+
+  const ip = getClientIp(req.headers);
+  const { allowed } = await checkAndRecordRateLimit(`verification-submit:${ip}`, 60, 10);
+  if (!allowed) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
+  const form = await req.formData().catch(() => null);
+  if (!form) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  const initData = String(form.get("initData") ?? "");
+  const playerId = String(form.get("playerId") ?? "").trim();
+  const account = form.get("account");
+  const history = form.get("history");
+  if (!initData || !/^\d{1,20}$/.test(playerId) || !(account instanceof Blob) || !(history instanceof Blob)) {
+    return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  }
+
+  const cc = await resolveCustomerContext(initData);
+  if (!cc || cc.denied || !cc.customer) return NextResponse.json({ error: "not_registered" }, { status: 401 });
+  const customer = cc.customer;
+
+  // Fayllar: hajm (<=5 MB) va magic bytes (jpeg/png/webp).
+  if (account.size === 0 || history.size === 0) return NextResponse.json({ error: "invalid_file" }, { status: 400 });
+  if (account.size > VERIFICATION_MAX_BYTES || history.size > VERIFICATION_MAX_BYTES) {
+    return NextResponse.json({ error: "file_too_large" }, { status: 400 });
+  }
+  const accountBuf = Buffer.from(await account.arrayBuffer());
+  const historyBuf = Buffer.from(await history.arrayBuffer());
+  const accountType = detectImageType(accountBuf);
+  const historyType = detectImageType(historyBuf);
+  if (!accountType || !historyType) return NextResponse.json({ error: "invalid_file_type" }, { status: 400 });
+
+  const admin = createAdminClient();
+
+  const current = await readVerificationStatus(admin, customer.id);
+  if (!current.ready) return NextResponse.json({ error: "not_ready" }, { status: 503 });
+  if (current.status === "pending") return NextResponse.json({ error: "already_pending" }, { status: 409 });
+  if (current.status === "approved") return NextResponse.json({ error: "already_approved" }, { status: 409 });
+
+  // Sutkada maksimum 5 ta ariza (bir mijozga).
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { count: todayCount, error: countErr } = await admin
+    .from("customer_verification_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("customer_id", customer.id)
+    .gte("submitted_at", since);
+  if (countErr) {
+    console.error("[verification] sanoq o'qilmadi:", countErr.code);
+    return NextResponse.json({ error: "submit_failed" }, { status: 500 });
+  }
+  if ((todayCount ?? 0) >= VERIFICATION_DAILY_LIMIT) return NextResponse.json({ error: "daily_limit" }, { status: 429 });
+
+  // 1) Avval ariza yozuvi (pending) — yo'llar server tomonida belgilanadi.
+  const requestId = crypto.randomUUID();
+  const accountPath = verificationPath(customer.id, requestId, "account", accountType.ext);
+  const historyPath = verificationPath(customer.id, requestId, "history", historyType.ext);
+  const declaredName = customer.full_name?.trim() || null;
+
+  const { error: insErr } = await admin.from("customer_verification_requests").insert({
+    id: requestId,
+    customer_id: customer.id,
+    status: "pending",
+    player_id: playerId,
+    account_path: accountPath,
+    history_path: historyPath,
+    declared_name: declaredName,
+  });
+  if (insErr) {
+    console.error("[verification] ariza yozilmadi:", insErr.code);
+    return NextResponse.json({ error: "submit_failed" }, { status: 500 });
+  }
+
+  // 2) Fayllar shu request_id ostiga. Qisman yiqilsa — yuklanganlari va
+  // yozuv tozalanadi (yarim yozuv qolmaydi).
+  const bucket = admin.storage.from(VERIFICATION_BUCKET);
+  const uploaded: string[] = [];
+  const cleanup = async () => {
+    if (uploaded.length) await bucket.remove(uploaded).catch(() => null);
+    await admin.from("customer_verification_requests").delete().eq("id", requestId);
+  };
+  for (const [path, buf, type] of [
+    [accountPath, accountBuf, accountType],
+    [historyPath, historyBuf, historyType],
+  ] as const) {
+    const { error: upErr } = await bucket.upload(path, buf, { contentType: type.mime, upsert: false });
+    if (upErr) {
+      console.error("[verification] fayl yuklanmadi:", (upErr as { statusCode?: string }).statusCode ?? "unknown");
+      await cleanup();
+      return NextResponse.json({ error: "upload_failed" }, { status: 500 });
+    }
+    uploaded.push(path);
+  }
+
+  // 3) Kassa Users so'rovi — MAVJUD findCashdeskPlayer + playerFields
+  // (verify-player bilan bir xil). Xato/timeout -> api_check_failed, ariza
+  // O'TAVERADI (operator qo'lda qaraydi).
+  let apiName: string | null = null;
+  let apiCurrency: string | null = null;
+  let apiFailed = false;
+  try {
+    const lookup = await withTimeout(findCashdeskPlayer(playerId), USERS_TIMEOUT_MS);
+    if (lookup !== "timeout" && lookup.ok) {
+      const f = extractPlayerFields(lookup.data);
+      apiName = f.name;
+      apiCurrency = f.currencyId;
+      if (!apiName) apiFailed = true;
+    } else {
+      apiFailed = true;
+      console.warn("[verification] kassa Users tekshiruvi bajarilmadi; kod:", lookup === "timeout" ? "timeout" : lookup.error);
+    }
+  } catch {
+    apiFailed = true;
+  }
+  // nameCheckGate'dagi MAVJUD normalizatsiya (matchCustomerName).
+  const match = matchCustomerName(declaredName, apiName);
+  const { error: updErr } = await admin
+    .from("customer_verification_requests")
+    .update({
+      api_name: apiName,
+      api_currency_id: apiCurrency,
+      name_match: match === "no_reference" ? null : match === "matched",
+      api_check_failed: apiFailed,
+    })
+    .eq("id", requestId);
+  if (updErr) console.error("[verification] API natijasi yozilmadi:", updErr.code);
+
+  // 4) Mijoz holati -> pending.
+  const { error: custErr } = await admin.from("customers").update({ verification_status: "pending" }).eq("id", customer.id);
+  if (custErr) {
+    console.error("[verification] mijoz holati yangilanmadi:", custErr.code);
+    await cleanup();
+    return NextResponse.json({ error: "submit_failed" }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true, status: "pending" });
+}
+
+export async function GET(req: NextRequest) {
+  const initData = req.nextUrl.searchParams.get("initData");
+  if (!initData) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+
+  const cc = await resolveCustomerContext(initData);
+  if (!cc || cc.denied || !cc.customer) return NextResponse.json({ error: "not_registered" }, { status: 401 });
+
+  const admin = createAdminClient();
+  const current = await readVerificationStatus(admin, cc.customer.id);
+  if (!current.ready) return NextResponse.json({ ready: false, status: "approved" });
+
+  const { data: last } = await admin
+    .from("customer_verification_requests")
+    .select("status, player_id, submitted_at, reject_reason")
+    .eq("customer_id", cc.customer.id)
+    .order("submitted_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  // 1xBet ID oldindan to'ldirish: asosiy saqlangan hisob, bo'lmasa oxirgi ariza.
+  let savedPlayerId: string | null = (last as { player_id?: string } | null)?.player_id ?? null;
+  if (!savedPlayerId) {
+    const { data: acc } = await admin
+      .from("customer_bet_accounts")
+      .select("player_id")
+      .eq("customer_id", cc.customer.id)
+      .order("is_primary", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    savedPlayerId = (acc as { player_id?: string } | null)?.player_id ?? null;
+  }
+
+  return NextResponse.json({
+    ready: true,
+    status: current.status,
+    lastSubmittedAt: (last as { submitted_at?: string } | null)?.submitted_at ?? null,
+    rejectReason: current.status === "rejected" ? ((last as { reject_reason?: string | null } | null)?.reject_reason ?? null) : null,
+    savedPlayerId,
+  });
+}
