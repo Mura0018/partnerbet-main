@@ -4,6 +4,7 @@ import { requireCustomersVerify } from "@/lib/verification/admin";
 import { sendTelegramMessage } from "@/lib/telegram/notify";
 import { serverT } from "@/lib/i18n/server";
 import { runDecision, validateDecision, type ClaimedRow } from "@/lib/verification/decide";
+import { recordCustomerEvent } from "@/lib/customers/events";
 
 // =========================================================
 // Ariza bo'yicha qaror (customers.verify majburiy).
@@ -26,22 +27,37 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const body = await req.json().catch(() => null);
   const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 1000) : "";
-  const v = validateDecision(body?.decision, reason);
-  if (!v.ok) return NextResponse.json(v.result.body, { status: v.result.status });
-  const decision = v.decision;
 
   const admin = createAdminClient();
+  // Toifa tekshiruvi uchun arizaning name_match qiymati (0109: ism mos
+  // kelmasa 'self' taqiqlangan).
+  const { data: reqRow, error: reqErr } = await admin.from("customer_verification_requests").select("name_match").eq("id", id).maybeSingle();
+  if (reqErr) {
+    console.error("[verification-decide] ariza o'qilmadi:", reqErr.code);
+    return NextResponse.json({ error: "save_failed" }, { status: 500 });
+  }
+  if (!reqRow) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const v = validateDecision(body?.decision, reason, body?.category, (reqRow as { name_match: boolean | null }).name_match);
+  if (!v.ok) return NextResponse.json(v.result.body, { status: v.result.status });
+  const decision = v.decision;
+  const category = v.category;
+
   const nowIso = new Date().toISOString();
   const log = (msg: string, code?: string) => console.error(`[verification-decide] ${msg}`, code ?? "");
 
   const result = await runDecision(decision, {
     claim: async () => {
-      const { data, error } = await admin
-        .from("customer_verification_requests")
-        .update({ status: decision, reviewed_by: check.userId, reviewed_at: nowIso, reject_reason: decision === "rejected" ? reason : null })
-        .eq("id", id)
-        .eq("status", "pending")
-        .select("id, customer_id, player_id, api_name, api_currency_id");
+      const base = { status: decision, reviewed_by: check.userId, reviewed_at: nowIso, reject_reason: decision === "rejected" ? reason : null };
+      const run = (patch: Record<string, unknown>) =>
+        admin
+          .from("customer_verification_requests")
+          .update(patch)
+          .eq("id", id)
+          .eq("status", "pending")
+          .select("id, customer_id, player_id, api_name, api_currency_id");
+      let { data, error } = await run({ ...base, approve_category: category });
+      // 0109 qo'yilmagan (approve_category yo'q) — toifasiz saqlaymiz.
+      if (error && error.code === "42703") ({ data, error } = await run(base));
       if (error) { log("ariza yangilanmadi:", error.code); return { kind: "error" }; }
       if (!data || data.length === 0) return { kind: "already_decided" };
       return { kind: "claimed", row: data[0] as ClaimedRow };
@@ -59,12 +75,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     revert: async () => {
       // Shartli: faqat hali SHU qaror holatida bo'lsa (oralab boshqa birov
       // o'zgartirgan bo'lsa tegmaymiz).
-      const { data, error } = await admin
-        .from("customer_verification_requests")
-        .update({ status: "pending", reviewed_by: null, reviewed_at: null, reject_reason: null })
-        .eq("id", id)
-        .eq("status", decision)
-        .select("id");
+      const base = { status: "pending", reviewed_by: null, reviewed_at: null, reject_reason: null };
+      const run = (patch: Record<string, unknown>) =>
+        admin.from("customer_verification_requests").update(patch).eq("id", id).eq("status", decision).select("id");
+      let { data, error } = await run({ ...base, approve_category: null });
+      if (error && error.code === "42703") ({ data, error } = await run(base));
       if (error) { log("qaytarish yiqildi:", error.code); return false; }
       return !!data && data.length > 0;
     },
@@ -95,6 +110,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         });
         if (error) log("hisob qo'shilmadi:", error.code);
       }
+    },
+    recordEvent: async (row) => {
+      await recordCustomerEvent(admin, {
+        customerId: row.customer_id,
+        kind: decision === "approved" ? "verification_approved" : "verification_rejected",
+        actorKind: "staff",
+        actorId: check.userId,
+        summary: decision === "approved" ? `Profil tasdiqlandi (toifa: ${category})` : `Ariza rad etildi: ${reason}`,
+        details: { request_id: row.id, player_id: row.player_id, category, reason: decision === "rejected" ? reason : undefined },
+      });
     },
     notify: async (row) => {
       const { data: cust } = await admin.from("customers").select("telegram_id").eq("id", row.customer_id).maybeSingle();

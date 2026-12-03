@@ -17,6 +17,7 @@ type ReqRow = {
   id: string; customer_id: string; status: string; player_id: string; declared_name: string | null; api_name: string | null;
   api_currency_id: string | null; name_match: boolean | null; api_check_failed: boolean; submitted_at: string;
   reviewed_by: string | null; reviewed_at: string | null; reject_reason: string | null;
+  approve_category?: string | null;
 };
 
 export async function GET(req: NextRequest) {
@@ -28,19 +29,21 @@ export async function GET(req: NextRequest) {
   const customerId = sp.get("customerId");
   const status = sp.get("status") ?? "pending";
 
-  let q = admin.from("customer_verification_requests").select(SAFE_COLUMNS);
-  if (customerId) {
-    q = q.eq("customer_id", customerId).order("submitted_at", { ascending: false }).limit(50);
-  } else {
-    if (!["pending", "approved", "rejected"].includes(status)) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
-    q = q.eq("status", status).order("submitted_at", { ascending: status === "pending" }).limit(200);
-  }
-  const { data, error } = await q;
+  if (!customerId && !["pending", "approved", "rejected"].includes(status)) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  const build = (cols: string) => {
+    const q = admin.from("customer_verification_requests").select(cols);
+    return customerId
+      ? q.eq("customer_id", customerId).order("submitted_at", { ascending: false }).limit(50)
+      : q.eq("status", status).order("submitted_at", { ascending: status === "pending" }).limit(200);
+  };
+  // approve_category (0109) — ustun yo'q bo'lsa usiz.
+  let { data, error } = await build(`${SAFE_COLUMNS}, approve_category`);
+  if (error && error.code === "42703") ({ data, error } = await build(SAFE_COLUMNS));
   if (error) {
     console.error("[verification-admin] ro'yxat o'qilmadi:", error.code);
     return NextResponse.json({ error: "load_failed" }, { status: 500 });
   }
-  const rows = (data ?? []) as ReqRow[];
+  const rows = (data ?? []) as unknown as ReqRow[];
 
   // Mijoz ismi/telefoni va qaror qilgan xodim nomi.
   const custIds = Array.from(new Set(rows.map((r) => r.customer_id)));
@@ -78,6 +81,7 @@ export async function GET(req: NextRequest) {
       reviewedBy: r.reviewed_by ? revById.get(r.reviewed_by) ?? "—" : null,
       reviewedAt: r.reviewed_at,
       rejectReason: r.reject_reason,
+      approveCategory: r.approve_category ?? null,
     })),
     orderCount,
   });

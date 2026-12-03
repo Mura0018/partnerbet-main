@@ -99,6 +99,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (!c) return null;
     if (href === "/admin/telegram-bot" && c.pendingOrders > 0) return { n: c.pendingOrders, color: "#FF4D6A" };
     if (href === "/admin/cashdesks" && c.cashdesksLow) return { n: c.cashdesksLow, color: "#FFB020" };
+    // Tasdiq kutayotgan profil arizalari (server faqat ruxsati borga sanaydi; 0 -> belgi yo'q).
+    if (href === "/admin/customers" && (c.verificationPending ?? 0) > 0) return { n: c.verificationPending as number, color: "#7db8ff" };
     if (href === "/admin/staff-monitor" && c.openDebts > 0) return { n: c.openDebts, color: "#FFB020" };
     return null;
   };

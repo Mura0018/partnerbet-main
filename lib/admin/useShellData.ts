@@ -19,6 +19,7 @@ export type ShellData = {
     teamChatLatestAt: string | null;
     teamChatTotal: number;
     cashdesksLow: number | null;
+    verificationPending?: number;
   };
   // limit = MAVJUD imkoniyat (API "Limit"); balance = API "Balance" (sarflanmaydi, ma'lumot uchun).
   balance?: { configured: boolean; balance: number | null; limit: number | null; threshold?: number | null } | null;

@@ -7,6 +7,8 @@ import { checkAndRecordRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { findCashdeskPlayer } from "@/lib/cashdesk/client";
 import { extractPlayerFields } from "@/lib/cashdesk/playerFields";
 import { matchCustomerName } from "@/lib/customers/nameMatch";
+import { validateCustomerName, canCustomerEditOwnName } from "@/lib/customers/control";
+import { recordCustomerEvent } from "@/lib/customers/events";
 import {
   VERIFICATION_BUCKET,
   VERIFICATION_DAILY_LIMIT,
@@ -46,6 +48,8 @@ export async function POST(req: NextRequest) {
   const playerId = String(form.get("playerId") ?? "").trim();
   const account = form.get("account");
   const history = form.get("history");
+  // 0109: mijoz ismini o'zi tuzatishi mumkin (faqat unverified/rejected holatda).
+  const fullNameRaw = form.get("fullName");
   if (!initData || !/^\d{1,20}$/.test(playerId) || !(account instanceof Blob) || !(history instanceof Blob)) {
     return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   }
@@ -85,6 +89,16 @@ export async function POST(req: NextRequest) {
   }
   if ((todayCount ?? 0) >= VERIFICATION_DAILY_LIMIT) return NextResponse.json({ error: "daily_limit" }, { status: 429 });
 
+  // Ismni tuzatish (ixtiyoriy maydon). Holat pending/approved bo'lsa yuqorida
+  // 409 bilan to'xtagan — bu yerga faqat unverified/rejected yetadi.
+  let newName: string | null = null;
+  if (typeof fullNameRaw === "string" && fullNameRaw.trim()) {
+    newName = validateCustomerName(fullNameRaw);
+    if (!newName) return NextResponse.json({ error: "invalid_name" }, { status: 400 });
+    if (!canCustomerEditOwnName(current.status)) return NextResponse.json({ error: "name_locked" }, { status: 409 });
+    if (newName === (customer.full_name ?? "").trim()) newName = null;
+  }
+
   // 1) Kassa Users so'rovi — fayllar Storage'ga yuklanishidan OLDIN (rad
   // etilgan arizadan omborda rasm qolmasin). MAVJUD findCashdeskPlayer +
   // playerFields (verify-player bilan bir xil).
@@ -112,7 +126,8 @@ export async function POST(req: NextRequest) {
   } catch {
     apiFailed = true;
   }
-  const declaredName = customer.full_name?.trim() || null;
+  const oldName = customer.full_name?.trim() || null;
+  const declaredName = newName ?? oldName;
   // nameCheckGate'dagi MAVJUD normalizatsiya (matchCustomerName).
   const match = matchCustomerName(declaredName, apiName);
 
@@ -160,13 +175,33 @@ export async function POST(req: NextRequest) {
     uploaded.push(path);
   }
 
-  // 4) Mijoz holati -> pending.
-  const { error: custErr } = await admin.from("customers").update({ verification_status: "pending" }).eq("id", customer.id);
+  // 4) Mijoz holati -> pending (va kerak bo'lsa tuzatilgan ism).
+  const custPatch: Record<string, unknown> = { verification_status: "pending" };
+  if (newName) custPatch.full_name = newName;
+  const { error: custErr } = await admin.from("customers").update(custPatch).eq("id", customer.id);
   if (custErr) {
     console.error("[verification] mijoz holati yangilanmadi:", custErr.code);
     await cleanup();
     return NextResponse.json({ error: "submit_failed" }, { status: 500 });
   }
+
+  // 5) Tarix (0109, best-effort).
+  if (newName) {
+    await recordCustomerEvent(admin, {
+      customerId: customer.id,
+      kind: "name_changed",
+      actorKind: "customer",
+      summary: `Mijoz ismini tuzatdi: "${oldName ?? "—"}" -> "${newName}"`,
+      details: { old_name: oldName, new_name: newName },
+    });
+  }
+  await recordCustomerEvent(admin, {
+    customerId: customer.id,
+    kind: "verification_submitted",
+    actorKind: "customer",
+    summary: `Tasdiqlash arizasi yuborildi (ID ${playerId})`,
+    details: { request_id: requestId, player_id: playerId, api_check_failed: apiFailed, name_match: match === "no_reference" ? null : match === "matched" },
+  });
 
   return NextResponse.json({ ok: true, status: "pending" });
 }
@@ -206,6 +241,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ready: true,
     status: current.status,
+    moneyBlocked: current.moneyBlocked,
+    fullName: cc.customer.full_name ?? null,
     lastSubmittedAt: (last as { submitted_at?: string } | null)?.submitted_at ?? null,
     rejectReason: current.status === "rejected" ? ((last as { reject_reason?: string | null } | null)?.reject_reason ?? null) : null,
     savedPlayerId,
