@@ -22,9 +22,17 @@ export function extractPlayerFields(data: unknown): PlayerFields {
   return { name, currencyId };
 }
 
-// Diagnostika uchun: ism topilmasa, javobda QAYSI kalitlar borligini
-// (faqat nomlari — qiymatlar emas) log'ga yozamiz.
+// Doimiy operatsion nazorat: ism topilmasa, javobda QAYSI maydonlar borligini
+// log'ga yozamiz (kassa API maydon nomini o'zgartirsa darhol ko'rinadi).
+// FAQAT maydon NOMLARI — qiymatlar hech qachon. Nom sifatida faqat oddiy
+// identifikator (harf bilan boshlanadi, <=40 belgi) o'tadi; boshqa har qanday
+// kalit (raqam, ID, ism bo'lishi mumkin bo'lgan matn) yashiriladi va faqat
+// soni ko'rsatiladi — shaxsiy ma'lumot log'ga tushmasin.
 export function responseKeys(data: unknown): string {
   if (!data || typeof data !== "object") return typeof data;
-  return Object.keys(data as Record<string, unknown>).slice(0, 20).join(",");
+  const keys = Object.keys(data as Record<string, unknown>);
+  const safe = keys.filter((k) => /^[A-Za-z_][A-Za-z0-9_]{0,39}$/.test(k));
+  const hidden = keys.length - safe.length;
+  const list = safe.slice(0, 20).join(",");
+  return hidden > 0 ? `${list}${list ? "," : ""}(+${hidden} yashirilgan)` : list;
 }

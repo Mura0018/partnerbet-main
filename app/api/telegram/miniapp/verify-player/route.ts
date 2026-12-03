@@ -34,14 +34,14 @@ export async function POST(req: NextRequest) {
   if (!lookup.ok) {
     // Tarmoq/kalit muammosi "ID topilmadi" emas — mijozga boshqa ogohlantirish.
     const unavailable = lookup.error === "not_configured" || lookup.error === "network_error" || lookup.error === "request_failed";
-    if (unavailable) console.warn("[verify-player] ism qidiruvi bajarilmadi:", lookup.error);
+    if (unavailable) console.warn("[verify-player] kassa Users so'rovi bajarilmadi; kod:", lookup.error);
     return NextResponse.json({ error: unavailable ? "unavailable" : "not_found" });
   }
 
   // Javob kalitlari PascalCase (`Name`) — avval faqat `name` o'qilardi.
   const { name } = extractPlayerFields(lookup.data);
   if (!name) {
-    console.warn("[verify-player] Users javobida ism yo'q, kalitlar:", responseKeys(lookup.data));
+    console.warn("[verify-player] kassa Users javobida ism maydoni topilmadi; javob maydonlari:", responseKeys(lookup.data));
     return NextResponse.json({ error: "no_name" });
   }
   return NextResponse.json({ playerName: name });

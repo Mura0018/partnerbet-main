@@ -89,10 +89,10 @@ export async function POST(req: NextRequest) {
     const fields = extractPlayerFields(lookup.data);
     playerName = fields.name;
     currencyId = fields.currencyId;
-    if (!playerName) console.warn("[miniapp/orders] Users javobida ism yo'q, kalitlar:", responseKeys(lookup.data));
+    if (!playerName) console.warn("[miniapp/orders] kassa Users javobida ism maydoni topilmadi; javob maydonlari:", responseKeys(lookup.data));
   } else if (lookup.error === "not_configured" || lookup.error === "network_error" || lookup.error === "request_failed") {
     // Buyurtma bloklanmaydi (eski xatti-harakat), lekin sabab endi jim qolmaydi.
-    console.warn("[miniapp/orders] ism qidiruvi bajarilmadi:", lookup.error);
+    console.warn("[miniapp/orders] kassa Users so'rovi bajarilmadi, buyurtma ismsiz yaratiladi; kod:", lookup.error);
   } else if (lookup.error !== "not_configured" && lookup.error !== "network_error" && lookup.error !== "request_failed") {
     return NextResponse.json({ error: "player_not_found" }, { status: 404 });
   }
