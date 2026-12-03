@@ -9,9 +9,10 @@ import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
 import { Select } from "@/lib/ui/Select";
 import { useConfirm } from "@/lib/ui/useConfirm";
 import { VerificationSection } from "./VerificationSection";
+import { CustomerControls, type MoneyBlock } from "./CustomerControls";
 import { usePermission } from "@/lib/auth/permissions";
 
-type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean; verificationStatus?: string | null };
+type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean; verificationStatus?: string | null; moneyBlocked?: boolean; isHidden?: boolean };
 type Partner = { id: string; name: string };
 type Order = { id: string; type: string; amount: number; status: string; platform: string; created_at: string };
 // W1.4: nameMismatch — hali hal qilinmagan ism-nomuvofiqlik (bo'lsa); nameOverride — avval tasdiqlangan bo'lsa tarixi.
@@ -21,6 +22,8 @@ type Detail = {
     partnerName: string | null; ownerName: string | null;
     nameMismatch: { id: string; registered_name: string; player_name: string; platform: string | null; account_id: string | null; created_at: string } | null;
     nameOverride: { by: string | null; at: string; reason: string | null } | null;
+    moneyBlock?: MoneyBlock;
+    latestApiName?: string | null;
   };
   orders: Order[];
 };
@@ -235,6 +238,12 @@ export default function CustomersManager() {
                 <td className="px-4 py-3 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     {c.full_name || "—"}
+                    {c.moneyBlocked && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FF6B85]/15 text-[#FF6B85]">{t("cus.cBadgeBlocked")}</span>
+                    )}
+                    {c.isHidden && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/10 text-muted">{t("cus.cBadgeHidden")}</span>
+                    )}
                     {c.verificationStatus === "pending" && (
                       <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#7db8ff]/15 text-[#7db8ff]">{t("cus.vBadgePending")}</span>
                     )}
@@ -340,7 +349,18 @@ export default function CustomersManager() {
                 )}
 
                 {/* 0108: profil tasdiqlash — faqat customers.verify ruxsati bo'lsa ko'rinadi */}
-                {detail.customer.id && <VerificationSection customerId={detail.customer.id} onDecided={() => load(page)} />}
+                {detail.customer.id && <VerificationSection customerId={detail.customer.id} onDecided={() => { load(page); void openDetail(detail.customer.id); }} />}
+
+                {/* 0109: ism, pul bloki, izoh, tarix */}
+                {detail.customer.id && (
+                  <CustomerControls
+                    customerId={detail.customer.id}
+                    fullName={detail.customer.full_name}
+                    apiName={detail.customer.latestApiName ?? null}
+                    moneyBlock={detail.customer.moneyBlock ?? null}
+                    onChanged={() => { load(page); void openDetail(detail.customer.id); }}
+                  />
+                )}
 
                 {/* BONUS uchun joy — hozir funksiya YO'Q, keyingi bosqichda qo'shiladi */}
                 <div className="rounded-xl border border-dashed border-subtle bg-white/[0.02] p-4 mb-4 flex items-center gap-3">

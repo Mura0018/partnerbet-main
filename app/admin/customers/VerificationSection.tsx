@@ -7,6 +7,14 @@ import { formatDate } from "@/lib/format";
 import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
 import { toast } from "@/lib/ui/toast";
 import { SignedImageViewer } from "@/lib/ui/SignedImageViewer";
+import { dictionaries } from "@/lib/i18n/dictionaries";
+
+// Rad etish shablonlari (0109). Ro'yxatdagi nom operator tilida; tanlanganda
+// matn maydoniga O'ZBEKCHA matn tushadi (mijozga o'zbekcha boradi) va
+// operator uni tahrirlay oladi (>= 10 belgi sharti saqlanadi).
+const REJECT_TEMPLATES = ["rtUnreadable", "rtWrongPage", "rtHistoryIncomplete", "rtIdMismatch", "rtNameNoExplain", "rtForeignSource"] as const;
+const UZ_CUS = (dictionaries.uz as unknown as { cus: Record<string, string> }).cus;
+type Category = "self" | "name_fixed" | "other_person";
 
 // =========================================================
 // Mijoz tafsilot oynasi ichidagi "Tasdiqlash" bo'limi (0108).
@@ -19,6 +27,7 @@ type Req = {
   id: string; status: "pending" | "approved" | "rejected"; playerId: string;
   declaredName: string | null; apiName: string | null; nameMatch: boolean | null; apiCheckFailed: boolean;
   submittedAt: string; reviewedBy: string | null; reviewedAt: string | null; rejectReason: string | null;
+  approveCategory?: Category | null;
 };
 
 function Shot({ requestId, which }: { requestId: string; which: "account" | "history" }) {
@@ -55,6 +64,7 @@ export function VerificationSection({ customerId, onDecided }: { customerId: str
   const [orderCount, setOrderCount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<null | "approved" | "rejected">(null);
+  const [category, setCategory] = useState<Category | "">("");
 
   const load = useCallback(async () => {
     setState("loading");
@@ -88,23 +98,26 @@ export function VerificationSection({ customerId, onDecided }: { customerId: str
 
   const decide = async (decision: "approved" | "rejected") => {
     if (decision === "rejected" && reason.trim().length < 10) { toast.error(t("cus.vReasonMin")); return; }
+    if (decision === "approved" && !category) { toast.error(t("cus.vCategoryRequired")); return; }
     setBusy(decision);
     try {
       const res = await fetch(`/api/admin/customers/verification/${current.id}/decide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, reason: decision === "rejected" ? reason.trim() : undefined }),
+        body: JSON.stringify({ decision, reason: decision === "rejected" ? reason.trim() : undefined, category: decision === "approved" ? category : undefined }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (d.error === "already_decided") toast.error(t("cus.vAlreadyDecided"));
         else if (d.error === "reason_required") toast.error(t("cus.vReasonMin"));
+        else if (d.error === "category_required" || d.error === "category_not_allowed") toast.error(t("cus.vCategoryRequired"));
         else toast.error(t("cus.vDecideFailed"));
         await load();
         return;
       }
       toast.success(decision === "approved" ? t("cus.vApprovedToast") : t("cus.vRejectedToast"));
       setReason("");
+      setCategory("");
       await load();
       onDecided();
     } catch {
@@ -156,10 +169,29 @@ export function VerificationSection({ customerId, onDecided }: { customerId: str
 
       {current.status === "pending" ? (
         <>
-          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("cus.vReasonPh")}
+          {/* Tasdiqlash toifasi (majburiy). Ism ANIQ mos kelmasa 'self' yopiq. */}
+          <div className="text-[11px] text-muted mb-1">{t("cus.vCategory")}</div>
+          <div className="flex flex-col gap-1 mb-3">
+            {(["self", "name_fixed", "other_person"] as Category[]).map((c) => {
+              const disabled = c === "self" && current.nameMatch !== true;
+              return (
+                <label key={c} className={`flex items-center gap-2 text-[12px] ${disabled ? "opacity-40" : "cursor-pointer"}`}>
+                  <input type="radio" name={`cat-${current.id}`} value={c} disabled={disabled} checked={category === c} onChange={() => setCategory(c)} className="accent-accent" />
+                  {t(`cus.vCat_${c}` as any)}
+                </label>
+              );
+            })}
+          </div>
+          <div className="text-[11px] text-muted mb-1">{t("cus.vTemplates")}</div>
+          <select value="" onChange={(e) => { const k = e.target.value; if (k && UZ_CUS[k]) setReason(UZ_CUS[k]); }}
+            className="w-full bg-white/5 border border-subtle rounded-lg py-2 px-3 text-[12px] outline-none focus:border-accent mb-2">
+            <option value="">{t("cus.vTemplatePick")}</option>
+            {REJECT_TEMPLATES.map((k) => <option key={k} value={k}>{t(`cus.${k}` as any)}</option>)}
+          </select>
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("cus.vReasonPh")}
             className="w-full bg-white/5 border border-subtle rounded-lg py-2 px-3 text-[12px] outline-none focus:border-accent mb-2" />
           <div className="flex gap-2">
-            <button onClick={() => decide("approved")} disabled={!!busy}
+            <button onClick={() => decide("approved")} disabled={!!busy || !category}
               className="flex-1 py-2 rounded-lg bg-[#4ADE80]/15 border border-[#4ADE80]/40 text-[#4ADE80] font-semibold text-[12.5px] disabled:opacity-50 flex items-center justify-center gap-1.5">
               {busy === "approved" ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} {t("cus.vApprove")}
             </button>
@@ -172,6 +204,7 @@ export function VerificationSection({ customerId, onDecided }: { customerId: str
       ) : (
         <div className="text-[11.5px] text-muted">
           {t("cus.vDecidedBy", { who: current.reviewedBy ?? "—", when: current.reviewedAt ? fmt(current.reviewedAt) : "—" })}
+          {current.status === "approved" && current.approveCategory && <div className="mt-0.5">{t("cus.vCategory")}: <span className="text-white">{t(`cus.vCat_${current.approveCategory}` as any)}</span></div>}
           {current.rejectReason && <div className="text-[#FF6B85] mt-1">{t("cus.vReason")}: {current.rejectReason}</div>}
         </div>
       )}

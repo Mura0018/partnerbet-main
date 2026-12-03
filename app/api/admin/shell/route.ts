@@ -106,7 +106,22 @@ export async function GET() {
     teamChatLatestAt: null as string | null,
     teamChatTotal: 0,
     cashdesksLow: null as number | null,
+    verificationPending: 0, // 0108/0109: tasdiq kutayotgan arizalar (yashirilgan mijozlarniki ham)
   };
+
+  // Tasdiq kutayotgan profil arizalari — faqat customers.verify / customers.manage
+  // bor xodimga. Arizalar sanaladi (mijoz yashirilgan bo'lsa ham kiradi).
+  if (perms.includes("customers.verify") || perms.includes("customers.manage")) {
+    try {
+      const { count, error } = await admin
+        .from("customer_verification_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      if (!error) counts.verificationPending = count ?? 0;
+    } catch {
+      /* 0108 yo'q -> 0 */
+    }
+  }
 
   // Kutilayotgan buyurtmalar
   try {

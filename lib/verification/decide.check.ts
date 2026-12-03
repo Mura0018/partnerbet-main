@@ -16,6 +16,7 @@ function fakeDeps(over: Partial<DecideDeps> & { trace?: string[] } = {}): Decide
     updateCustomer: over.updateCustomer ?? (async () => { trace.push("customer"); return true; }),
     revert: over.revert ?? (async () => { trace.push("revert"); return true; }),
     afterApproved: over.afterApproved ?? (async () => { trace.push("account"); }),
+    recordEvent: over.recordEvent ?? (async () => { trace.push("event"); }),
     notify: over.notify ?? (async () => { trace.push("notify"); }),
     log: () => {},
   };
@@ -34,7 +35,7 @@ export async function runDecideChecks(): Promise<number> {
     assert.equal(r.status, 500);
     assert.deepEqual(r.body, { error: "save_failed" });
     assert.ok(trace.includes("revert"), "revert chaqirilmadi");
-    assert.ok(!trace.includes("notify") && !trace.includes("account"), "xato holatda xabar/hisob bo'lmasligi kerak");
+    assert.ok(!trace.includes("notify") && !trace.includes("account") && !trace.includes("event"), "xato holatda xabar/hisob/tarix bo'lmasligi kerak");
   });
 
   await check("qaytarish ham yiqilsa -> baribir 500, ok:true YO'Q", async () => {
@@ -49,7 +50,7 @@ export async function runDecideChecks(): Promise<number> {
     const r = await runDecision("approved", d);
     assert.equal(r.status, 200);
     assert.deepEqual(r.body, { ok: true, status: "approved" });
-    assert.deepEqual(d.trace, ["claim", "customer", "account", "notify"]);
+    assert.deepEqual(d.trace, ["claim", "customer", "account", "event", "notify"]);
   });
 
   await check("rejected -> hisob qo'shilmaydi", async () => {
@@ -77,7 +78,19 @@ export async function runDecideChecks(): Promise<number> {
     assert.equal(v.ok, false);
     if (!v.ok) assert.deepEqual(v.result, { status: 400, body: { error: "reason_required" } });
     assert.equal(validateDecision("boshqa", "").ok, false);
-    assert.equal(validateDecision("approved", "").ok, true);
+  });
+
+  await check("tasdiqlashda toifa majburiy; ism mos emas/noma'lum bo'lsa 'self' taqiqlangan", () => {
+    const noCat = validateDecision("approved", "");
+    assert.equal(noCat.ok, false);
+    if (!noCat.ok) assert.equal(noCat.result.body.error, "category_required");
+    const selfMismatch = validateDecision("approved", "", "self", false);
+    assert.equal(selfMismatch.ok, false);
+    if (!selfMismatch.ok) assert.equal(selfMismatch.result.body.error, "category_not_allowed");
+    assert.equal(validateDecision("approved", "", "self", null).ok, false);
+    assert.equal(validateDecision("approved", "", "self", true).ok, true);
+    assert.equal(validateDecision("approved", "", "name_fixed", false).ok, true);
+    assert.equal(validateDecision("approved", "", "other_person", false).ok, true);
   });
 
   return n;
