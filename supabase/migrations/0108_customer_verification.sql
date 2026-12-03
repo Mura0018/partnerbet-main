@@ -100,10 +100,13 @@ create policy "cvv verify insert" on customer_verification_views
 
 -- customers.verification_status / verified_at / verified_by — FAQAT server
 -- (service role, auth.uid() is null) o'zgartiradi. Foydalanuvchi sessiyasidan
--- kelgan UPDATE'da bu ustunlar JIMGINA eski qiymatiga qaytariladi (0103
--- guard_profile_privileged_columns naqshi). Mijozlar Supabase auth
--- foydalanuvchisi emas (mini app service role orqali ishlaydi), xodimlar
--- ham brauzerdan bu ustunlarni o'zgartira olmaydi — faqat decide marshruti.
+-- kelgan UPDATE bu ustunlardan birortasini HAQIQATAN o'zgartirmoqchi bo'lsa
+-- (is distinct from) — XATO (raise exception). Jim qaytarish emas: agar
+-- ertaga biror marshrut service role o'rniga oddiy sessiya bilan ishlasa,
+-- tasdiqlash "hech narsa qilmay" o'tib ketmasin, xato darhol ko'rinsin.
+-- Ustunlar o'zgarmayotgan bo'lsa (butun qatorni yuboradigan oddiy UPDATE)
+-- — o'tkaziladi. Mijozlar Supabase auth foydalanuvchisi emas (mini app
+-- service role orqali ishlaydi); holatni faqat decide marshruti o'zgartiradi.
 create or replace function public.guard_customer_verification_columns()
 returns trigger
 language plpgsql
@@ -115,9 +118,13 @@ begin
     return new; -- service role yoki SQL editor
   end if;
 
-  new.verification_status := old.verification_status;
-  new.verified_at := old.verified_at;
-  new.verified_by := old.verified_by;
+  if new.verification_status is distinct from old.verification_status
+     or new.verified_at is distinct from old.verified_at
+     or new.verified_by is distinct from old.verified_by then
+    raise exception 'customers.verification_* ustunlarini faqat server (service role) o''zgartira oladi'
+      using errcode = '42501';
+  end if;
+
   return new;
 end;
 $fn$;
