@@ -6,7 +6,10 @@
     "dev": "next dev",
     "test:sign": "tsc lib/cashdesk/signatureVariants.ts lib/cashdesk/signatureDoc.check.ts --outDir .sign-check --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .sign-check/signatureDoc.check.js",
     "test:success": "tsc lib/cashdesk/successCheck.ts lib/cashdesk/successCheck.check.ts --outDir .sign-check --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .sign-check/successCheck.check.js",
-    "prebuild": "npm run test:sign && npm run test:success",
+    "test:gate": "tsc lib/verification/gate.ts lib/verification/gate.check.ts --outDir .sign-check --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck && node .sign-check/gate.check.js",
+    "test:i18n": "tsc lib/i18n/dictionaries.ts lib/i18n/i18n.check.ts --outDir .sign-check/i18n --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --types node && node .sign-check/i18n/i18n.check.js",
+    "test:verify": "tsc lib/verification/decide.ts lib/verification/decide.check.ts lib/customers/access.ts lib/verification/verify.check.ts --outDir .sign-check/verify --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck --types node && node .sign-check/verify/verification/verify.check.js",
+    "prebuild": "npm run test:sign && npm run test:success && npm run test:gate && npm run test:i18n && npm run test:verify",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

@@ -25,7 +25,7 @@ const METHODS = [
 ];
 const PLATFORMS = ["1xBet", "Melbet", "Linebet", "Boshqa"];
 
-export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls }: { getInitData: () => string; onDone: () => void; inputCls: string; buttonCls: string }) {
+export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls, onVerificationRequired }: { getInitData: () => string; onDone: () => void; inputCls: string; buttonCls: string; onVerificationRequired?: (status: string) => void }) {
   const { t } = useLocale();
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -106,6 +106,8 @@ export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls }: { g
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
+        // 0108: server to'sig'i — generic xato emas, ota ekran aniq holatni ko'rsatadi.
+        if (d.error === "verification_required") { onVerificationRequired?.(String(d.status ?? "unverified")); return; }
         if (d.error === "withdraw_disabled") setError(t("wz.eWithdrawOff"));
         else if (d.error === "too_many_pending_orders") setError(t("wz.ePending"));
         else if (d.error === "player_not_found") setError(t("wz.ePlayerNF"));

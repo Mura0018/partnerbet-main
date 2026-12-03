@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 // Mijozlarni admin ro'yxatidan yashirish/qaytarish (soft-hide). FAQAT admin
 // ko'rinishi — mijoz app oqimiga ta'sir qilmaydi, ma'lumot o'chmaydi.
 export async function POST(req: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { data: allowed } = await supabase.rpc("has_permission", { perm_key: "customers.manage" });
-  if (!allowed) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // Yashirish — FAQAT customers.manage (customers.verify bilan 403).
+  const access = await requireCustomerAction("hide");
+  if (!access.ok) return access.response;
 
   const { ids, hidden } = (await req.json().catch(() => ({}))) ?? {};
   if (!Array.isArray(ids) || ids.length === 0) return NextResponse.json({ error: "invalid_request" }, { status: 400 });

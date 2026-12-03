@@ -8,8 +8,10 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
 import { Select } from "@/lib/ui/Select";
 import { useConfirm } from "@/lib/ui/useConfirm";
+import { VerificationSection } from "./VerificationSection";
+import { usePermission } from "@/lib/auth/permissions";
 
-type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean };
+type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean; verificationStatus?: string | null };
 type Partner = { id: string; name: string };
 type Order = { id: string; type: string; amount: number; status: string; platform: string; created_at: string };
 // W1.4: nameMismatch — hali hal qilinmagan ism-nomuvofiqlik (bo'lsa); nameOverride — avval tasdiqlangan bo'lsa tarixi.
@@ -49,7 +51,13 @@ export default function CustomersManager() {
   const [showHidden, setShowHidden] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   const [nameMismatchFilter, setNameMismatchFilter] = useState(false);
+  // 0108: profil tasdiqlash holati filtri (ism nomuvofiqligi filtridan alohida).
+  const [verificationFilter, setVerificationFilter] = useState("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // O'zgartiruvchi amallar (yashirish va h.k.) FAQAT customers.manage —
+  // faqat customers.verify bor xodim ro'yxat/qidiruv/batafsil/tasdiqlashni
+  // ko'radi. Server ham alohida tekshiradi (lib/customers/access.ts).
+  const canManage = usePermission("customers.manage") === true;
   const [busy, setBusy] = useState(false);
 
   // W1.4: sabab (majburiy) + yuborilmoqda holati — "Ismni tasdiqlash" uchun.
@@ -60,7 +68,7 @@ export default function CustomersManager() {
     setLoading(true);
     setSelectedIds(new Set());
     try {
-      const params = new URLSearchParams({ search, partnerId, page: String(p), hidden: showHidden ? "1" : "0", nameMismatch: nameMismatchFilter ? "1" : "0" });
+      const params = new URLSearchParams({ search, partnerId, page: String(p), hidden: showHidden ? "1" : "0", nameMismatch: nameMismatchFilter ? "1" : "0", verification: verificationFilter });
       const res = await fetch(`/api/admin/customers?${params.toString()}`);
       const data = await res.json();
       if (res.ok) {
@@ -78,7 +86,7 @@ export default function CustomersManager() {
     const tm = setTimeout(() => { setPage(0); load(0); }, 300);
     return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, partnerId, showHidden, nameMismatchFilter]);
+  }, [search, partnerId, showHidden, nameMismatchFilter, verificationFilter]);
 
   useEffect(() => { load(page); /* eslint-disable-next-line */ }, [page]);
 
@@ -167,6 +175,17 @@ export default function CustomersManager() {
           className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-[12.5px] font-medium border whitespace-nowrap ${showHidden ? "bg-accent/15 border-accent text-white" : "bg-white/[0.02] border-subtle text-muted hover:text-white"}`}>
           {showHidden ? <><Eye size={14} /> {t("cus.normalList")}</> : <><EyeOff size={14} /> {t("cus.hiddenList")}</>}
         </button>
+        <Select
+          value={verificationFilter}
+          onChange={setVerificationFilter}
+          className="bg-white/5 border border-subtle rounded-lg py-2 px-3 text-[13px] flex items-center justify-between gap-2"
+          options={[
+            { value: "all", label: t("cus.vfAll") },
+            { value: "pending", label: t("cus.vfPending") },
+            { value: "approved", label: t("cus.vfApproved") },
+            { value: "rejected", label: t("cus.vfRejected") },
+          ]}
+        />
         <button onClick={() => setNameMismatchFilter((v) => !v)}
           className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-[12.5px] font-medium border whitespace-nowrap ${nameMismatchFilter ? "bg-[#F4C76A]/15 border-[#F4C76A]/50 text-[#F4C76A]" : "bg-white/[0.02] border-subtle text-muted hover:text-white"}`}>
           <AlertTriangle size={14} /> {t("cus.nameMismatchFilter")}
@@ -174,7 +193,7 @@ export default function CustomersManager() {
       </div>
 
       {/* Bulk amal paneli */}
-      {selectedIds.size > 0 && (
+      {canManage && selectedIds.size > 0 && (
         <div className="flex items-center justify-between gap-3 mb-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-2.5">
           <span className="text-[13px] font-medium">{t("cus.selected", { n: selectedIds.size })}</span>
           {showHidden ? (
@@ -193,7 +212,7 @@ export default function CustomersManager() {
         <table className="w-full min-w-[640px] text-[13px]">
           <thead className="bg-white/[0.03] text-[11px] text-muted uppercase tracking-wide">
             <tr>
-              <th className="w-10 px-3 py-3"><input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-accent" aria-label={t("cus.selectAll")} /></th>
+              {canManage && <th className="w-10 px-3 py-3"><input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-accent" aria-label={t("cus.selectAll")} /></th>}
               <th className="text-left px-4 py-3 font-medium">{t("cus.colName")}</th>
               <th className="text-left px-4 py-3 font-medium">{t("cus.colPhone")}</th>
               <th className="text-left px-4 py-3 font-medium">{t("cus.colBelongs")}</th>
@@ -203,17 +222,28 @@ export default function CustomersManager() {
           </thead>
           <tbody className="divide-y divide-subtle">
             {loading ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">{t("cus.loading")}</td></tr>
+              <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-muted">{t("cus.loading")}</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">{t("cus.notFound")}</td></tr>
+              <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-muted">{t("cus.notFound")}</td></tr>
             ) : rows.map((c) => (
               <tr key={c.id} onClick={() => openDetail(c.id)} className="cursor-pointer hover:bg-white/[0.03]">
-                <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                  <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="accent-accent" aria-label={t("cus.selectOne")} />
-                </td>
+                {canManage && (
+                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="accent-accent" aria-label={t("cus.selectOne")} />
+                  </td>
+                )}
                 <td className="px-4 py-3 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     {c.full_name || "—"}
+                    {c.verificationStatus === "pending" && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#7db8ff]/15 text-[#7db8ff]">{t("cus.vBadgePending")}</span>
+                    )}
+                    {c.verificationStatus === "approved" && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#4ADE80]/15 text-[#4ADE80]">{t("cus.vBadgeApproved")}</span>
+                    )}
+                    {c.verificationStatus === "rejected" && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FF6B85]/15 text-[#FF6B85]">{t("cus.vBadgeRejected")}</span>
+                    )}
                     {c.nameMismatchPending && (
                       <span title={t("cus.nameMismatchBadge")} className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#F4C76A]/15 text-[#F4C76A]">
                         <AlertTriangle size={10} /> {t("cus.nameMismatchBadge")}
@@ -308,6 +338,9 @@ export default function CustomersManager() {
                     {detail.customer.nameOverride.reason && <div className="text-white/80">{detail.customer.nameOverride.reason}</div>}
                   </div>
                 )}
+
+                {/* 0108: profil tasdiqlash — faqat customers.verify ruxsati bo'lsa ko'rinadi */}
+                {detail.customer.id && <VerificationSection customerId={detail.customer.id} onDecided={() => load(page)} />}
 
                 {/* BONUS uchun joy — hozir funksiya YO'Q, keyingi bosqichda qo'shiladi */}
                 <div className="rounded-xl border border-dashed border-subtle bg-white/[0.02] p-4 mb-4 flex items-center gap-3">

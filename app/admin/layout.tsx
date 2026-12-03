@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { SiteTimezoneProvider } from "@/lib/site/SiteTimezoneProvider";
 import { LocaleSwitcher } from "@/lib/i18n/LocaleSwitcher";
-import { Can, useCurrentProfile } from "@/lib/auth/permissions";
+import { Can, CanAny, useCurrentProfile } from "@/lib/auth/permissions";
 import { BrandName } from "@/lib/ui/BrandName";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 import { useShellData } from "@/lib/admin/useShellData";
@@ -28,7 +28,7 @@ const NAV_GROUPS = [
   { id: "pay", color: "#12D9A0", labelKey: "nav.g_pay", items: [
     { href: "/admin/cashier", labelKey: "nav.cashier", icon: ScanLine, permission: "telegram_orders.manage" },
     { href: "/admin/telegram-bot", labelKey: "nav.orders", icon: Wallet, permission: "telegram_orders.manage" },
-    { href: "/admin/customers", labelKey: "nav.customers", icon: Contact, permission: "customers.manage" },
+    { href: "/admin/customers", labelKey: "nav.customers", icon: Contact, permission: "customers.manage", anyOf: ["customers.manage", "customers.verify"] },
     { href: "/admin/cashdesks", labelKey: "nav.cashdesks", icon: Landmark, permission: "cashdesks.manage" },
     { href: "/admin/cashdesk-balance", labelKey: "nav.cashdeskBalance", icon: Coins, permission: "cashdesks.fill" },
     { href: "/admin/promo/scan", labelKey: "nav.promoScan", icon: QrCode, permission: "telegram_orders.manage" },
@@ -241,6 +241,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       })()}
                     </Link>
                   );
+                  const anyOf = (item as { anyOf?: string[] }).anyOf;
+                  if (anyOf) return <CanAny key={item.href} permissions={anyOf}>{link}</CanAny>;
                   return item.permission ? (
                     <Can key={item.href} permission={item.permission}>{link}</Can>
                   ) : (

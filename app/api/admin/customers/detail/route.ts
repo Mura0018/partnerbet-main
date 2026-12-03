@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 // Bitta mijoz + buyurtma tarixi. Parol/maxfiy maydonlar qaytarilmaydi.
 export async function GET(req: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { data: allowed } = await supabase.rpc("has_permission", { perm_key: "customers.manage" });
-  if (!allowed) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // Ko'rish: customers.manage YOKI customers.verify (lib/customers/access.ts).
+  const access = await requireCustomerAction("view");
+  if (!access.ok) return access.response;
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
@@ -54,6 +52,13 @@ export async function GET(req: NextRequest) {
     ownerName = (op as any)?.display_name || (op as any)?.full_name || null;
   }
 
+  // 0108: tasdiqlash holati (alohida so'rov — ustun yo'q bo'lsa asosiy javob buzilmasin).
+  let verificationStatus: string | null = null;
+  {
+    const { data: vs, error: vsErr } = await admin.from("customers").select("verification_status, verified_at").eq("id", id).maybeSingle();
+    if (!vsErr) verificationStatus = (vs as any)?.verification_status ?? null;
+  }
+
   const { data: orders } = await admin
     .from("telegram_orders")
     .select("id, type, amount, status, platform, created_at")
@@ -71,6 +76,7 @@ export async function GET(req: NextRequest) {
       partnerName,
       ownerName,
       nameMismatch: pendingMismatch ?? null,
+      verificationStatus,
       nameOverride: (c as any).name_override_by
         ? { by: nameOverrideByName, at: (c as any).name_override_at, reason: (c as any).name_override_reason }
         : null,

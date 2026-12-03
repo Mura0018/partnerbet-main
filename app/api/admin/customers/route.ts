@@ -1,30 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 const PAGE_SIZE = 50;
 
-async function requireCustomersManage() {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { ok: false as const, status: 401 };
-  const { data: allowed } = await supabase.rpc("has_permission", { perm_key: "customers.manage" });
-  if (!allowed) return { ok: false as const, status: 403 };
-  return { ok: true as const };
-}
 
 // Mijozlar ro'yxati (sahifalash, qidiruv, hamkor filtri). Maxfiy maydonlar
 // (password_hash) HECH QACHON qaytarilmaydi.
 export async function GET(req: NextRequest) {
-  const check = await requireCustomersManage();
-  if (!check.ok) return NextResponse.json({ error: "forbidden" }, { status: check.status });
+  // Ko'rish: customers.manage YOKI customers.verify (lib/customers/access.ts).
+  const access = await requireCustomerAction("view");
+  if (!access.ok) return access.response;
 
   const sp = req.nextUrl.searchParams;
   // PostgREST or() sintaksisini buzmaslik/injection uchun tozalaymiz.
   const search = (sp.get("search") ?? "").trim().replace(/[,()*%]/g, "").slice(0, 60);
   const partnerId = sp.get("partnerId") ?? "all";
   const showHidden = sp.get("hidden") === "1"; // standart: yashiringanlar KO'RINMAYDI
-  const nameMismatch = sp.get("nameMismatch") === "1"; // W1.4: "Tasdiq kutayotganlar" filtri
+  const nameMismatch = sp.get("nameMismatch") === "1"; // W1.4: "Tasdiq kutayotganlar" filtri (ism nomuvofiqligi)
+  // 0108: profil tasdiqlash holati filtri — ism nomuvofiqligi filtridan ALOHIDA, ikkalasi birga ishlaydi.
+  const verificationRaw = sp.get("verification") ?? "all";
+  const verification = ["pending", "approved", "rejected", "unverified"].includes(verificationRaw) ? verificationRaw : "all";
   const page = Math.max(0, parseInt(sp.get("page") ?? "0", 10) || 0);
 
   const admin = createAdminClient();
@@ -40,14 +36,43 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  let q = admin.from("customers").select("id, full_name, phone, created_at, partner_id", { count: "exact" });
-  q = q.eq("is_hidden", showHidden);
-  if (search) q = q.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%`);
-  if (partnerId === "platform") q = q.is("partner_id", null);
-  else if (partnerId !== "all") q = q.eq("partner_id", partnerId);
-  if (mismatchCustomerIds) q = q.in("id", mismatchCustomerIds);
-  q = q.order("created_at", { ascending: false }).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-  const { data: customers, count } = await q;
+  // 1xBet ID bo'yicha qidiruv (to'liq + prefix): customer_bet_accounts.player_id
+  // VA telegram_orders.account_id. Faqat raqam kiritilsa — telefon va ID
+  // ikkalasida. Qiymat yuqorida tozalangan; PostgREST filtrlari parametrli.
+  let idMatchCustomerIds: string[] = [];
+  const digitsOnly = /^\d+$/.test(search);
+  if (search && digitsOnly) {
+    const [accRes, ordRes] = await Promise.all([
+      admin.from("customer_bet_accounts").select("customer_id").like("player_id", `${search}%`).limit(200),
+      admin.from("telegram_orders").select("customer_id").like("account_id", `${search}%`).limit(200),
+    ]);
+    if (accRes.error) console.warn("[customers] ID qidiruvi (hisoblar) yiqildi:", accRes.error.code);
+    if (ordRes.error) console.warn("[customers] ID qidiruvi (buyurtmalar) yiqildi:", ordRes.error.code);
+    idMatchCustomerIds = Array.from(new Set([...(accRes.data ?? []), ...(ordRes.data ?? [])].map((r: any) => r.customer_id).filter(Boolean)));
+  }
+
+  const buildQuery = (withVerification: boolean) => {
+    let q = admin
+      .from("customers")
+      .select(withVerification ? "id, full_name, phone, created_at, partner_id, verification_status" : "id, full_name, phone, created_at, partner_id", { count: "exact" });
+    q = q.eq("is_hidden", showHidden);
+    if (search) {
+      const parts = digitsOnly ? [`phone.ilike.%${search}%`] : [`full_name.ilike.%${search}%`, `phone.ilike.%${search}%`];
+      if (idMatchCustomerIds.length) parts.push(`id.in.(${idMatchCustomerIds.join(",")})`);
+      q = q.or(parts.join(","));
+    }
+    if (partnerId === "platform") q = q.is("partner_id", null);
+    else if (partnerId !== "all") q = q.eq("partner_id", partnerId);
+    if (mismatchCustomerIds) q = q.in("id", mismatchCustomerIds);
+    if (withVerification && verification !== "all") q = q.eq("verification_status", verification);
+    return q.order("created_at", { ascending: false }).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+  };
+  let { data: customers, count, error: listErr } = await buildQuery(true);
+  if (listErr) {
+    // 0108 hali qo'yilmagan (verification_status yo'q) — eski ro'yxat, filtrsiz.
+    console.warn("[customers] verification ustuni bilan so'rov yiqildi:", listErr.code);
+    ({ data: customers, count } = await buildQuery(false));
+  }
 
   const list = (customers as any[]) ?? [];
 
@@ -93,6 +118,7 @@ export async function GET(req: NextRequest) {
       partnerName: c.partner_id ? (nameById[c.partner_id] ?? "—") : null,
       orderCount: orderCount[c.id] ?? 0,
       nameMismatchPending: mismatchSet.has(c.id),
+      verificationStatus: c.verification_status ?? null,
     })),
     total: count ?? 0,
     page,

@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Maps admin sub-routes to the specific permission they require. Anything
 // under /admin not listed here only needs is_admin_user() (any staff role).
-const ROUTE_PERMISSIONS: { prefix: string; permission: string }[] = [
+// permission massiv bo'lsa — ulardan BIRI yetarli.
+const ROUTE_PERMISSIONS: { prefix: string; permission: string | string[] }[] = [
   { prefix: "/admin/blog", permission: "posts.manage" },
   { prefix: "/admin/football-news", permission: "football_news.manage" },
   { prefix: "/admin/categories", permission: "taxonomy.manage" },
@@ -24,7 +25,8 @@ const ROUTE_PERMISSIONS: { prefix: string; permission: string }[] = [
   { prefix: "/admin/telegram-bot", permission: "telegram_orders.manage" },
   { prefix: "/admin/partners", permission: "partners.manage" },
   { prefix: "/admin/tariffs", permission: "partners.manage" },
-  { prefix: "/admin/customers", permission: "customers.manage" },
+  // Ko'rish: customers.manage YOKI customers.verify (o'zgartirish amallari API'da faqat manage).
+  { prefix: "/admin/customers", permission: ["customers.manage", "customers.verify"] },
   { prefix: "/admin/cashdesks", permission: "cashdesks.manage" },
   { prefix: "/admin/cashdesk-balance", permission: "cashdesks.fill" },
   { prefix: "/admin/control", permission: "settings.manage" },
@@ -91,7 +93,12 @@ async function handleAdminRoute(request: NextRequest) {
     (r) => request.nextUrl.pathname === r.prefix || request.nextUrl.pathname.startsWith(`${r.prefix}/`)
   );
   if (matchedRoute) {
-    const { data: hasPermission } = await supabase.rpc("has_permission", { perm_key: matchedRoute.permission });
+    const keys = Array.isArray(matchedRoute.permission) ? matchedRoute.permission : [matchedRoute.permission];
+    let hasPermission = false;
+    for (const k of keys) {
+      const { data } = await supabase.rpc("has_permission", { perm_key: k });
+      if (data) { hasPermission = true; break; }
+    }
     if (!hasPermission) {
       const url = new URL("/admin/dashboard", request.url);
       url.searchParams.set("error", "forbidden");
