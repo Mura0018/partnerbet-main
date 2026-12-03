@@ -14,6 +14,7 @@ import { PrizeCard as HeroPrizeCard } from "./components/PrizeCard";
 import { MoneyRail } from "./components/MoneyRail";
 import { verifyPlayerId, PlayerNameNotice } from "./components/PlayerVerify";
 import { VerificationCard, VerificationBlock, VERIFICATION_CARD_ID, type VerificationInfo } from "./components/VerificationCard";
+import { PhoneInput, nationalFromValue, phoneLoginVariants } from "./components/PhoneInput";
 import { BottomNav } from "./components/BottomNav";
 import { PromoBanner } from "./PromoBanner";
 import { PromoCodeCard } from "./components/PromoCodeCard";
@@ -755,6 +756,11 @@ export default function TelegramAppPage() {
       setError(t("tg.eNeedPhonePass"));
       return;
     }
+    // +998 dan keyin 9 raqam (faqat UI tekshiruvi — server o'zgarmagan).
+    if (nationalFromValue(phone).length !== 9) {
+      setError(t("tg.ePhone9"));
+      return;
+    }
     // Ro'yxatda haqiqiy ism-familiya (kamida 2 so'z) majburiy.
     if (mode === "register" && fullName.trim().split(/\s+/).filter(Boolean).length < 2) {
       setError(t("tg.eNameRequired"));
@@ -763,12 +769,23 @@ export default function TelegramAppPage() {
     setSubmitting(true);
     try {
       const endpoint = mode === "register" ? "/api/telegram/miniapp/register" : "/api/telegram/miniapp/login";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: getInitData(), phone: phone.trim(), password, fullName: mode === "register" ? fullName.trim() : fullName.trim() || undefined }),
-      });
-      const data = await res.json();
+      // Ro'yxat: kanonik "+998XXXXXXXXX". Kirish: server telefonni aniq satr
+      // bo'yicha qidiradi, eski mijozlar boshqa shaklda saqlangan bo'lishi
+      // mumkin — FAQAT "not_found" kelganda keyingi shakl sinaladi
+      // (wrong_password = raqam topildi -> to'xtaymiz).
+      const phoneTries = mode === "register" ? [phone.trim()] : phoneLoginVariants(phone);
+      let res: Response | null = null;
+      let data: any = null;
+      for (const ph of phoneTries) {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: getInitData(), phone: ph, password, fullName: mode === "register" ? fullName.trim() : fullName.trim() || undefined }),
+        });
+        data = await res.json();
+        if (res.ok || data?.error !== "not_found") break;
+      }
+      if (!res) return;
       if (!res.ok) {
         const messages: Record<string, string> = {
           phone_taken: t("tg.ePhoneTaken"),
@@ -1721,7 +1738,7 @@ export default function TelegramAppPage() {
                 <p className="text-[11px] text-[#F4C76A] mt-1.5 leading-relaxed px-1">{t("tg.nameRequired")}</p>
               </div>
             )}
-            <input className={inputCls} placeholder={t("tg.phPhone")} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
+            <PhoneInput className={inputCls} placeholder={t("tg.phPhone")} value={phone} onChange={setPhone} />
             <PasswordInput className={inputCls} placeholder={t("tg.phPassword")} value={password} onChange={(e) => setPassword(e.target.value)} />
 
             {error && <p className="text-[12px] text-[#FF6B85] text-center">{error}</p>}

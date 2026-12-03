@@ -638,6 +638,7 @@ export const dictionaries = {
       insSave: "Saqlash", insConfirmDelete: "O'chirishni tasdiqlaysizmi?",
     },
     tg: {
+      ePhone9: "Telefon raqamini to'liq kiriting: +998 va 9 ta raqam.",
       phFullNameReq: "Ism-familiya (1xBet hisobingizdagidek)", nameRequired: "Ism-familiyani 1xBet hisobingizdagi bilan bir xil yozing — pul amallarida tekshiriladi.",
       blockedTitle: "Bu xizmat siz uchun emas", blockedText: "Siz boshqa xizmat ko'rsatuvchiga biriktirilgansiz. Iltimos, o'z xizmatchingiz orqali davom eting.",
       loginSub: "Hisobingizga kiring", registerSub: "Yangi hisob yarating", phFullName: "Ism-familiya (ixtiyoriy)", phPhone: "Telefon raqami", phPassword: "Parol",
@@ -1491,6 +1492,7 @@ export const dictionaries = {
       insSave: "Сохранить", insConfirmDelete: "Подтвердите удаление?",
     },
     tg: {
+      ePhone9: "Введите номер полностью: +998 и 9 цифр.",
       phFullNameReq: "Имя и фамилия (как в аккаунте 1xBet)", nameRequired: "Укажите имя и фамилию так же, как в аккаунте 1xBet — это проверяется при денежных операциях.",
       blockedTitle: "Эта услуга не для вас", blockedText: "Вы закреплены за другим поставщиком услуг. Пожалуйста, продолжайте через своего оператора.",
       loginSub: "Войдите в аккаунт", registerSub: "Создайте новый аккаунт", phFullName: "Имя и фамилия (необязательно)", phPhone: "Номер телефона", phPassword: "Пароль",
