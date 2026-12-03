@@ -651,6 +651,8 @@ export const dictionaries = {
     },
     pz: {
       ePromoOff: "Aksiya hozircha faol emas.", eGeneric: "Xatolik. Qayta urinib ko'ring.", eConn: "Ulanishda xatolik. Qayta urinib ko'ring.",
+      eSession: "Sessiya muddati tugagan. Mini ilovani yopib, qayta oching.",
+      eClaimFailed: "Kartani hozir ochib bo'lmadi — bu sizga bog'liq emas. Birozdan keyin qayta urinib ko'ring yoki operatorga yozing.",
       soonTitle: "Sovrinli aksiya tez orada!", soonSub: "Faol bo'lib turing — aksiya boshlanganda kartangizni shu yerdan olasiz.",
       prizeCard: "SOVRIN KARTASI", closed: "Yopiq karta", cardCode: "Karta kodi", showOperator: "Operatorga QR yoki kodni ko'rsating",
       claimed: "🎉 Kartangiz faollashtirildi! Faol bo'lib turing — g'oliblar eng faol mijozlardan tanlanadi.",
@@ -1423,6 +1425,8 @@ export const dictionaries = {
     },
     pz: {
       ePromoOff: "Акция пока не активна.", eGeneric: "Ошибка. Попробуйте снова.", eConn: "Ошибка соединения. Попробуйте снова.",
+      eSession: "Сессия истекла. Закройте и снова откройте мини-приложение.",
+      eClaimFailed: "Сейчас не удалось открыть карту — это не связано с вами. Попробуйте чуть позже или напишите оператору.",
       soonTitle: "Призовая акция скоро!", soonSub: "Будьте активны — когда акция начнётся, вы получите свою карту здесь.",
       prizeCard: "ПРИЗОВАЯ КАРТА", closed: "Закрытая карта", cardCode: "Код карты", showOperator: "Покажите оператору QR или код",
       claimed: "🎉 Ваша карта активирована! Будьте активны — победители выбираются из самых активных клиентов.",
