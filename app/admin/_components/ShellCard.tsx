@@ -48,10 +48,13 @@ export function ShellCard({ data, onRefresh }: { data: ShellData | null; onRefre
   const bal = data.balance;
   const me = data.me;
   const c = data.counts;
-  const limit = bal?.limit ?? null;
-  const balance = bal?.balance ?? null;
-  const pct = limit && balance != null ? Math.max(0, Math.min(100, (balance / limit) * 100)) : null;
-  const low = pct != null && pct < 25;
+  // Asosiy raqam — MAVJUD limit (API "Limit"): depozit shu summadan oshsa rad
+  // etiladi. API "Balance" sarflanadigan pul EMAS — faqat ikkinchi darajali.
+  // (Avvalgi "balance/limit" foiz o'lchagichi ma'nosiz edi — olib tashlandi.)
+  const available = bal?.limit ?? null;
+  const apiAccount = bal?.balance ?? null;
+  const threshold = bal?.threshold ?? null;
+  const low = available != null && threshold != null && available < threshold;
   const isBusy = !!me?.isBusy;
   const isOnline = me?.isOnline ?? true;
 
@@ -137,9 +140,15 @@ export function ShellCard({ data, onRefresh }: { data: ShellData | null; onRefre
                 {data.deskName || t("shl.deskGeneral")}
               </div>
               <div className="mt-1 font-mono font-semibold text-[22px] leading-none tabular-nums text-white" style={{ textShadow: "0 3px 12px rgba(0,0,0,.55)" }}>
-                {bal?.configured === false ? t("shl.notConfigured") : fmt(balance)}
-                {balance != null && <span className="text-[11px] text-[#96A5BD] font-sans ml-1">{t("common.som")}</span>}
+                {bal?.configured === false ? t("shl.notConfigured") : fmt(available)}
+                {available != null && <span className="text-[11px] text-[#96A5BD] font-sans ml-1">{t("common.som")}</span>}
               </div>
+              {bal?.configured !== false && (
+                <div className="mt-0.5 text-[10px] font-mono text-[#5A6982]">
+                  {t("shl.availableLabel")}
+                  {apiAccount != null && <> · {t("shl.apiAccount")}: {fmt(apiAccount)}</>}
+                </div>
+              )}
               {c && (
                 <div className="mt-1 text-[10.5px] font-mono text-[#5A6982]">
                   <b className="text-[#28C76F]">{c.onlineOperators}</b>/{c.totalOperators} {t("shl.faol")}
@@ -180,20 +189,6 @@ export function ShellCard({ data, onRefresh }: { data: ShellData | null; onRefre
               </button>
             </div>
           </div>
-
-          {/* meter */}
-          {pct != null && (
-            <div className="mt-3 h-[7px] rounded-full overflow-hidden relative" style={{ background: "#060C16", boxShadow: "0 2px 4px rgba(0,0,0,.7) inset" }}>
-              <span
-                className="block h-full rounded-full transition-[width] duration-700"
-                style={{
-                  width: `${pct}%`,
-                  background: low ? "linear-gradient(90deg,#FFB020,#FF6B4D)" : "linear-gradient(90deg,#2E8FFF,#8B5CFF)",
-                  boxShadow: low ? "0 0 12px rgba(255,176,32,.6)" : "0 0 12px rgba(46,143,255,.7)",
-                }}
-              />
-            </div>
-          )}
 
           {/* chiplar */}
           <div className="mt-3 flex items-center gap-1.5 flex-wrap">

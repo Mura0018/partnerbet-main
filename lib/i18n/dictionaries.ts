@@ -61,7 +61,7 @@ export const dictionaries = {
       g_main: "Asosiy", g_content: "Kontent", g_marketing: "Marketing", g_system: "Tizim",
       g_pay: "DedPay", g_team: "Jamoa", g_partner: "Hamkorlik", cashier: "Kassa", orders: "Buyurtmalar", teamChat: "Jamoa chati",
       dashboard: "Boshqaruv paneli", reports: "Hisobotlar", betcore: "DedPay", partners: "Hamkorlar",
-      tariffs: "Tariflar", customers: "Mijozlar", cashdesks: "Kassalar", cashdeskBalance: "Kassa balansi", operatorRating: "Operator reytingi",
+      tariffs: "Tariflar", customers: "Mijozlar", cashdesks: "Kassalar", cashdeskBalance: "Kassa limiti", operatorRating: "Operator reytingi",
       staffMonitor: "Xodimlar nazorati", promo: "Sovrinli karta", promoScan: "QR Skaner", cards: "Kartalar", promoBanners: "Reklama banner",
       football: "Football markazi", footballNews: "Football yangiliklari", insights: "Tahlillar", blog: "Blog", media: "Media",
       banners: "Bannerlar", affiliates: "Affiliatlar", donations: "Xayriyalar", streaming: "Jonli translyatsiya", push: "Push",
@@ -69,7 +69,7 @@ export const dictionaries = {
       tags: "Teglar", faq: "FAQ", apk: "APK", control: "Boshqaruv markazi", settings: "Sozlamalar", profile: "Profil",
     },
     ord: {
-      cdBalance: "Kassa balansi:", limitLabel: "Limit:",
+      cdBalance: "Kassa balansi:", limitLabel: "Limit:", cdAvailable: "Mavjud limit (to'ldirish mumkin):", cdApiAccount: "API hisobi (sarflanmaydi):",
       topup: "Hisob to'ldirish", withdraw: "Pul yechish",
       receiptLoading: "Chek yuklanmoqda…", receiptFailed: "Chekni yuklab bo'lmadi.", receiptImgFailed: "Chek rasmi ochilmadi (fayl buzilgan yoki havola muddati o'tgan).", receiptRetry: "Qayta urinish", receiptZoomIn: "Kattalashtirish", receiptZoomOut: "Kichraytirish", receiptClose: "Yopish",
       phoneConfirm: "Telefon tasdiqi", amount: "Summa", receivedQ: "so'm — mijoz qabul qildimi?",
@@ -154,7 +154,7 @@ export const dictionaries = {
     },
     csh: {
       title: "Kassalar", subtitle: "Ko'p kassa (multi-cashdesk) — poydevor", newCashdesk: "Yangi kassa", importLegacy: "Mavjud kassani ko'chirish",
-      hName: "Nom", hKrm: "KRM", hOwner: "Egasi", hRegion: "Mintaqa", hBalance: "Balans", hThreshold: "Chegara", hStatus: "Holat", hActions: "Amallar",
+      hName: "Nom", hKrm: "KRM", hOwner: "Egasi", hRegion: "Mintaqa", hBalance: "Mavjud limit", apiAccount: "API hisobi (sarflanmaydi)", hThreshold: "Chegara", hStatus: "Holat", hActions: "Amallar",
       balanceFailed: "balans olinmadi", active: "Aktiv", off: "O'chiq",
       editTitle: "Kassani tahrirlash", newTitle: "Yangi kassa",
       fName: "Kassa nomi *", fKrm: "Hamkor platforma KRM raqami (cashdesk_id) *", fLogin: "Login *", fOwner: "Kassa egasi (operator)", fRegion: "Mintaqa", fThreshold: "Past balans chegarasi", fNote: "Izoh",
@@ -195,6 +195,7 @@ export const dictionaries = {
       errNotFound: "Bunday kod topilmadi. Kartani tekshiring.", errGeneric: "Tekshirib bo'lmadi. Qayta urining.", errCamera: "Kamera ochilmadi. Ruxsat bering yoki kodni qo'lda kiriting.", errConn: "Ulanmadi. Qayta urining.",
     },
     shl: {
+      availableLabel: "mavjud limit", apiAccount: "API hisobi (sarflanmaydi)",
       deskGeneral: "Umumiy kassa", faol: "faol", busy: "BANDMAN", free: "BO'SH",
       sla: "SLA", slaOver: "o'tdi", notConfigured: "Kassa ulanmagan", lowCashdesk: "{n} kassa limitdan past",
       toFill: "To'ldirish", rating: "Reyting",
@@ -248,8 +249,8 @@ export const dictionaries = {
       phFixtureId: "O'yin (fixture) ID", phStreamId: "Provайderdagi stream ID (ixtiyoriy)", startAt: "Boshlanish (ixtiyoriy)", endAt: "Tugash (ixtiyoriy)", noStreams: "Hozircha o'yin uchun oqim belgilanmagan.",
     },
     cbal: {
-      title: "Kassa balansi", subtitle: "Soatlik avtomatik tekshiruv natijalari (faqat ko'rish).",
-      hName: "Kassa", hRegion: "Mintaqa", hBalance: "Balans", hThreshold: "Chegara", hChecked: "Oxirgi tekshiruv", hStatus: "Holat",
+      title: "Kassa limiti", subtitle: "Soatlik avtomatik tekshiruv natijalari (faqat ko'rish).",
+      hName: "Kassa", hRegion: "Mintaqa", hBalance: "Mavjud limit", apiAccount: "API hisobi (sarflanmaydi)", hThreshold: "Chegara", hChecked: "Oxirgi tekshiruv", hStatus: "Holat",
       low: "Past", okStatus: "Yetarli", noThreshold: "Chegara belgilanmagan", noData: "Hali tekshirilmagan", checkFailed: "Oxirgi tekshiruv muvaffaqiyatsiz",
       lastGood: "oxirgi muvaffaqiyatli: {time}", scopeAll: "Kassa tanlanmagan — barcha kassalar bo'yicha xabar keladi", scopeSome: "Sizga biriktirilgan kassalar: {n}",
       empty: "Ko'rsatiladigan aktiv kassa yo'q.", loadErr: "Ro'yxat yuklanmadi. Qayta urining.", refresh: "Yangilash",
@@ -842,7 +843,7 @@ export const dictionaries = {
       g_main: "Основное", g_content: "Контент", g_marketing: "Маркетинг", g_system: "Система",
       g_pay: "DedPay", g_team: "Команда", g_partner: "Партнёрство", cashier: "Касса", orders: "Заказы", teamChat: "Командный чат",
       dashboard: "Панель управления", reports: "Отчёты", betcore: "DedPay", partners: "Партнёры",
-      tariffs: "Тарифы", customers: "Клиенты", cashdesks: "Кассы", cashdeskBalance: "Баланс касс", operatorRating: "Рейтинг операторов",
+      tariffs: "Тарифы", customers: "Клиенты", cashdesks: "Кассы", cashdeskBalance: "Лимиты касс", operatorRating: "Рейтинг операторов",
       staffMonitor: "Мониторинг сотрудников", promo: "Призовая карта", promoScan: "QR Сканер", cards: "Карты", promoBanners: "Рекламный баннер",
       football: "Футбол центр", footballNews: "Футбол новости", insights: "Аналитика", blog: "Блог", media: "Медиа",
       banners: "Баннеры", affiliates: "Аффилиаты", donations: "Пожертвования", streaming: "Прямая трансляция", push: "Push",
@@ -850,7 +851,7 @@ export const dictionaries = {
       tags: "Теги", faq: "FAQ", apk: "APK", control: "Центр управления", settings: "Настройки", profile: "Профиль",
     },
     ord: {
-      cdBalance: "Баланс кассы:", limitLabel: "Лимит:",
+      cdBalance: "Баланс кассы:", limitLabel: "Лимит:", cdAvailable: "Доступный лимит (можно пополнить):", cdApiAccount: "Счёт API (не расходуется):",
       topup: "Пополнение счёта", withdraw: "Вывод средств",
       receiptLoading: "Загрузка чека…", receiptFailed: "Не удалось загрузить чек.", receiptImgFailed: "Изображение чека не открылось (файл повреждён или срок ссылки истёк).", receiptRetry: "Повторить", receiptZoomIn: "Увеличить", receiptZoomOut: "Уменьшить", receiptClose: "Закрыть",
       phoneConfirm: "Телефонное подтверждение", amount: "Сумма", receivedQ: "сум — клиент получил?",
@@ -935,7 +936,7 @@ export const dictionaries = {
     },
     csh: {
       title: "Кассы", subtitle: "Мульти-касса — основа", newCashdesk: "Новая касса", importLegacy: "Перенести существующую кассу",
-      hName: "Название", hKrm: "KRM", hOwner: "Владелец", hRegion: "Регион", hBalance: "Баланс", hThreshold: "Порог", hStatus: "Статус", hActions: "Действия",
+      hName: "Название", hKrm: "KRM", hOwner: "Владелец", hRegion: "Регион", hBalance: "Доступный лимит", apiAccount: "Счёт API (не расходуется)", hThreshold: "Порог", hStatus: "Статус", hActions: "Действия",
       balanceFailed: "баланс не получен", active: "Активна", off: "Выкл",
       editTitle: "Редактировать кассу", newTitle: "Новая касса",
       fName: "Название кассы *", fKrm: "Номер KRM партнёрской платформы (cashdesk_id) *", fLogin: "Логин *", fOwner: "Владелец кассы (оператор)", fRegion: "Регион", fThreshold: "Порог низкого баланса", fNote: "Заметка",
@@ -976,6 +977,7 @@ export const dictionaries = {
       errNotFound: "Такой код не найден. Проверьте карту.", errGeneric: "Не удалось проверить. Попробуйте снова.", errCamera: "Камера не открылась. Дайте доступ или введите код вручную.", errConn: "Не подключено. Попробуйте снова.",
     },
     shl: {
+      availableLabel: "доступный лимит", apiAccount: "счёт API (не расходуется)",
       deskGeneral: "Общая касса", faol: "актив", busy: "ЗАНЯТ", free: "СВОБОДЕН",
       sla: "SLA", slaOver: "истёк", notConfigured: "Касса не подключена", lowCashdesk: "{n} касса ниже лимита",
       toFill: "Пополнить", rating: "Рейтинг",
@@ -1029,8 +1031,8 @@ export const dictionaries = {
       phFixtureId: "ID матча (fixture)", phStreamId: "ID стрима у провайдера (необязательно)", startAt: "Начало (необязательно)", endAt: "Окончание (необязательно)", noStreams: "Стримов для матча пока нет.",
     },
     cbal: {
-      title: "Баланс касс", subtitle: "Результаты ежечасной автоматической проверки (только просмотр).",
-      hName: "Касса", hRegion: "Регион", hBalance: "Баланс", hThreshold: "Порог", hChecked: "Последняя проверка", hStatus: "Статус",
+      title: "Лимиты касс", subtitle: "Результаты ежечасной автоматической проверки (только просмотр).",
+      hName: "Касса", hRegion: "Регион", hBalance: "Доступный лимит", apiAccount: "Счёт API (не расходуется)", hThreshold: "Порог", hChecked: "Последняя проверка", hStatus: "Статус",
       low: "Низкий", okStatus: "Достаточно", noThreshold: "Порог не задан", noData: "Ещё не проверялась", checkFailed: "Последняя проверка не удалась",
       lastGood: "последняя успешная: {time}", scopeAll: "Касса не выбрана — уведомления по всем кассам", scopeSome: "Закреплённых за вами касс: {n}",
       empty: "Нет активных касс для отображения.", loadErr: "Список не загружен. Попробуйте снова.", refresh: "Обновить",

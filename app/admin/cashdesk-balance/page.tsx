@@ -18,7 +18,8 @@ type Row = {
   threshold: number | null;
   checkedAt: string | null;
   lastCheckOk: boolean | null;
-  balance: number | null;
+  balance: number | null; // API "Balance" — sarflanmaydi, ma'lumot uchun
+  available?: number | null; // MAVJUD limit (API "Limit") — asosiy
   balanceAt: string | null;
   isLow: boolean;
 };
@@ -104,9 +105,12 @@ export default function CashdeskBalancePage() {
                   <td className="px-4 py-3 text-white font-medium">{d.name}</td>
                   <td className="px-4 py-3 text-white/60">{d.region || "—"}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <span className={`font-medium ${d.balance == null ? "text-white/30" : d.isLow ? "text-[#FF6B85]" : "text-[#4ADE80]"}`}>
-                      {money(d.balance)}
+                    <span className={`font-medium ${d.available == null ? "text-white/30" : d.isLow ? "text-[#FF6B85]" : "text-[#4ADE80]"}`}>
+                      {money(d.available ?? null)}
                     </span>
+                    {d.balance != null && (
+                      <div className="text-[11px] text-white/35">{t("cbal.apiAccount")}: {money(d.balance)}</div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right text-white/50 whitespace-nowrap">{money(d.threshold)}</td>
                   <td className="px-4 py-3 text-white/60 text-xs">
@@ -128,7 +132,7 @@ export default function CashdeskBalancePage() {
                     {d.threshold == null ? (
                       // Chegara yo'q -> "past" nishoni HECH QACHON chiqmaydi.
                       <span className="px-2 py-0.5 rounded-full text-xs bg-white/5 text-white/40 whitespace-nowrap">{t("cbal.noThreshold")}</span>
-                    ) : d.balance == null ? (
+                    ) : d.available == null ? (
                       <span className="text-white/30 text-xs">—</span>
                     ) : d.isLow ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-[#FF6B85]/10 text-[#FF6B85]">

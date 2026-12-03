@@ -24,7 +24,8 @@ type Cashdesk = {
 // 6b — kassa to'ldiruvchilar (biriktirish).
 type FillerCandidate = { id: string; name: string; roleKey: string | null; hasTelegram: boolean; notifyOn: boolean };
 type FillerData = { candidates: FillerCandidate[]; assignments: { cashdesk_id: string; user_id: string }[] };
-type BalState = { loading: boolean; ok?: boolean; balance?: number | null; low?: boolean; error?: string };
+// available = MAVJUD limit (API "Limit") — asosiy; balance = API "Balance" (sarflanmaydi).
+type BalState = { loading: boolean; ok?: boolean; balance?: number | null; available?: number | null; low?: boolean; error?: string };
 
 // W3.2/W3.3/W3.4 — "Imzo diagnostikasi" natijasi (bitta sinov = bitta qator).
 type DiagRow = {
@@ -241,7 +242,7 @@ export default function CashdesksManager() {
       const data = await res.json();
       if (!res.ok) { setBalances((b) => ({ ...b, [id]: { loading: false, ok: false, error: "forbidden" } })); return; }
       if (!data.ok) { setBalances((b) => ({ ...b, [id]: { loading: false, ok: false, error: data.error } })); return; }
-      setBalances((b) => ({ ...b, [id]: { loading: false, ok: true, balance: data.balance, low: data.low } }));
+      setBalances((b) => ({ ...b, [id]: { loading: false, ok: true, balance: data.balance, available: data.limit, low: data.low } }));
     } catch {
       setBalances((b) => ({ ...b, [id]: { loading: false, ok: false, error: "network" } }));
     }
@@ -415,9 +416,14 @@ export default function CashdesksManager() {
                       ) : !b.ok ? (
                         <span className="text-white/30 text-xs">{t("csh.balanceFailed")}</span>
                       ) : (
-                        <span className={`inline-flex items-center gap-1 font-medium ${b.low ? "text-[#FF6B85]" : "text-[#4ADE80]"}`}>
-                          {b.low && <AlertTriangle size={13} />}{fmtSum(b.balance)}
-                        </span>
+                        <div>
+                          <span className={`inline-flex items-center gap-1 font-medium ${b.low ? "text-[#FF6B85]" : "text-[#4ADE80]"}`}>
+                            {b.low && <AlertTriangle size={13} />}{fmtSum(b.available)}
+                          </span>
+                          {b.balance != null && (
+                            <div className="text-[11px] text-white/35 whitespace-nowrap">{t("csh.apiAccount")}: {fmtSum(b.balance)}</div>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right text-white/50">{fmtSum(c.low_balance_threshold)}</td>

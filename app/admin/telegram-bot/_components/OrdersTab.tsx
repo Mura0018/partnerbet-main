@@ -772,14 +772,15 @@ function CashdeskBalanceBadge() {
 
   return (
     <Appear>
-    <div className="mb-4 rounded-lg glass-card px-3.5 py-2.5 text-[12px] flex items-center gap-4">
-      <span className="text-muted">{t("ord.cdBalance")}</span>
-      <span className="font-semibold">{state.balance != null ? Number(state.balance).toLocaleString("ru-RU") : "—"}</span>
-      {state.limit != null && (
-        <>
-          <span className="text-muted">{t("ord.limitLabel")}</span>
-          <span className="font-semibold">{Number(state.limit).toLocaleString("ru-RU")}</span>
-        </>
+    <div className="mb-4 rounded-lg glass-card px-3.5 py-2.5 flex items-baseline gap-x-4 gap-y-1 flex-wrap">
+      {/* Asosiy — MAVJUD limit (depozit shundan oshsa rad etiladi). API "Balance"
+          sarflanadigan pul emas — kichik, ikkinchi darajali, boshqa nom bilan. */}
+      <span className="text-[12px] text-muted">{t("ord.cdAvailable")}</span>
+      <span className="text-[16px] font-bold text-white">{state.limit != null ? Number(state.limit).toLocaleString("ru-RU") : "—"}</span>
+      {state.balance != null && (
+        <span className="text-[11px] text-muted">
+          {t("ord.cdApiAccount")} {Number(state.balance).toLocaleString("ru-RU")}
+        </span>
       )}
     </div>
     </Appear>

@@ -20,7 +20,8 @@ export type ShellData = {
     teamChatTotal: number;
     cashdesksLow: number | null;
   };
-  balance?: { configured: boolean; balance: number | null; limit: number | null } | null;
+  // limit = MAVJUD imkoniyat (API "Limit"); balance = API "Balance" (sarflanmaydi, ma'lumot uchun).
+  balance?: { configured: boolean; balance: number | null; limit: number | null; threshold?: number | null } | null;
   deskName?: string | null;
   slaDeadline?: string | null;
 };
