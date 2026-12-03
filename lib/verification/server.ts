@@ -41,16 +41,31 @@ export function verificationPath(customerId: string, requestId: string, which: "
 // Mijozning tasdiqlash holati. 0108 qo'yilmagan bo'lsa (ustun yo'q, 42703)
 // -> { ready: false }: chaqiruvchi to'siqni qo'llamaydi (eski xatti-harakat),
 // ariza qabul qilinmaydi.
+// moneyBlocked — xodim qo'lda pul amallarini yopgan (0109). 0109 qo'yilmagan
+// bo'lsa (ustun yo'q) — false, faqat verification_status o'qiladi.
 export async function readVerificationStatus(
   admin: SupabaseClient,
   customerId: string
-): Promise<{ ready: true; status: VerificationStatus } | { ready: false }> {
-  const { data, error } = await admin.from("customers").select("verification_status").eq("id", customerId).maybeSingle();
-  if (error) {
-    console.error("[verification] holat o'qilmadi:", error.code);
-    return { ready: false };
+): Promise<{ ready: true; status: VerificationStatus; moneyBlocked: boolean; moneyBlockReason: string | null } | { ready: false }> {
+  type StatusRow = { verification_status?: string; money_blocked?: boolean; money_block_reason?: string | null };
+  let row: StatusRow | null = null;
+  const full = await admin.from("customers").select("verification_status, money_blocked, money_block_reason").eq("id", customerId).maybeSingle();
+  if (!full.error) {
+    row = full.data as StatusRow | null;
+  } else {
+    const basic = await admin.from("customers").select("verification_status").eq("id", customerId).maybeSingle();
+    if (basic.error) {
+      console.error("[verification] holat o'qilmadi:", basic.error.code);
+      return { ready: false };
+    }
+    row = basic.data as StatusRow | null;
   }
-  const st = (data as { verification_status?: string } | null)?.verification_status;
+  const st = row?.verification_status;
   const valid: VerificationStatus[] = ["unverified", "pending", "approved", "rejected"];
-  return { ready: true, status: valid.includes(st as VerificationStatus) ? (st as VerificationStatus) : "unverified" };
+  return {
+    ready: true,
+    status: valid.includes(st as VerificationStatus) ? (st as VerificationStatus) : "unverified",
+    moneyBlocked: row?.money_blocked === true,
+    moneyBlockReason: row?.money_block_reason ?? null,
+  };
 }

@@ -46,6 +46,8 @@ export async function POST(req: NextRequest) {
   // yarata oladi. Ilovaga kirish, tarix, bonus, yordam chati ochiq qoladi.
   const gate = moneyGate(await readVerificationStatus(createAdminClient(), customer.id));
   if (!gate.allowed) {
+    // Qo'lda blok (0109) va tasdiqlanmaganlik — mijozga boshqa-boshqa xabar.
+    if (gate.reason === "money_blocked") return NextResponse.json({ error: "money_blocked" }, { status: 403 });
     return NextResponse.json({ error: "verification_required", status: gate.status }, { status: 403 });
   }
 
