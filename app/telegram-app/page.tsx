@@ -12,6 +12,7 @@ import { applyAppTheme } from "@/lib/telegram/appThemes";
 import { PrizeCard } from "./PrizeCard";
 import { PrizeCard as HeroPrizeCard } from "./components/PrizeCard";
 import { MoneyRail } from "./components/MoneyRail";
+import { verifyPlayerId, PlayerNameNotice } from "./components/PlayerVerify";
 import { BottomNav } from "./components/BottomNav";
 import { PromoBanner } from "./PromoBanner";
 import { PromoCodeCard } from "./components/PromoCodeCard";
@@ -275,104 +276,6 @@ function FloatingAmbience() {
   );
 }
 
-function AccountIdVerifyField({
-  accountId,
-  setAccountId,
-  getInitData,
-}: {
-  accountId: string;
-  setAccountId: (v: string) => void;
-  getInitData: () => string;
-}) {
-  const { t } = useLocale();
-  const [verifying, setVerifying] = useState(false);
-  const [verifiedName, setVerifiedName] = useState<string | null>(null);
-  const [flipped, setFlipped] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  // Ism tekshirib bo'lmadi (kassa javob bermadi / javobda ism yo'q) — bu
-  // "ID topilmadi" emas, mijozga alohida, jim qolmaydigan ogohlantirish.
-  const [nameUnavailable, setNameUnavailable] = useState(false);
-
-  const verify = async () => {
-    if (!accountId.trim()) return;
-    setVerifying(true);
-    setNotFound(false);
-    setNameUnavailable(false);
-    try {
-      const res = await fetch("/api/telegram/miniapp/verify-player", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: getInitData(), accountId: accountId.trim() }),
-      });
-      const data = await res.json();
-      if (data.playerName) {
-        setVerifiedName(data.playerName);
-        setFlipped(true);
-      } else if (data.error === "not_found") {
-        setNotFound(true);
-      } else {
-        setNameUnavailable(true);
-      }
-    } catch {
-      setNameUnavailable(true);
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  return (
-    <div className="mb-3.5">
-      <label className="block text-[12px] text-[#93a5ba] mb-1.5">{t("tg.accIdLabel")}</label>
-      <div style={{ perspective: "1200px" }}>
-        <div
-          className="relative transition-transform duration-500"
-          style={{ transformStyle: "preserve-3d", transform: flipped ? "rotateY(180deg)" : "none", minHeight: "50px" }}
-        >
-          <div className="flex gap-2" style={{ backfaceVisibility: "hidden" }}>
-            <input
-              className={`${inputCls} flex-1`}
-              placeholder={t("tg.accIdPh")}
-              value={accountId}
-              onChange={(e) => { setAccountId(e.target.value); setNotFound(false); setNameUnavailable(false); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); verify(); } }}
-            />
-            <button
-              type="button"
-              onClick={verify}
-              disabled={verifying || !accountId.trim()}
-              className="shrink-0 px-4 rounded-xl bg-gradient-to-br from-[#3D7FFF] to-[#2456c9] text-[13px] font-semibold disabled:opacity-50"
-            >
-              {verifying ? <Loader2 size={15} className="animate-spin" /> : t("tg.verify")}
-            </button>
-          </div>
-          <div
-            className="absolute inset-0 flex items-center gap-3 bg-[var(--surf-2)] border border-[var(--em)]/40 shadow-[0_0_0_1px_rgba(18,217,160,0.12),0_0_16px_rgba(18,217,160,0.15)] rounded-xl px-4"
-            style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
-          >
-            <div className="w-9 h-9 rounded-full bg-[var(--em)]/15 flex items-center justify-center text-[var(--em)] shrink-0">
-              <CheckCircle2 size={18} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold truncate">{verifiedName}</div>
-              <div className="text-[10px] text-[#93a5ba]">{formatAccountId(accountId)} — {t("tg.confirmed")}</div>
-            </div>
-            <button type="button" onClick={() => { setFlipped(false); setVerifiedName(null); }} className="shrink-0 text-[11px] text-[#7db8ff]">
-              {t("tg.change")}
-            </button>
-          </div>
-        </div>
-      </div>
-      {notFound && (
-        <p className="text-[11px] text-[#F4C76A] mt-1.5">{t("tg.idNotFound")}</p>
-      )}
-      {nameUnavailable && (
-        <p className="text-[11px] text-[#F4C76A] mt-1.5">{t("tg.nameUnavailable")}</p>
-      )}
-    </div>
-  );
-}
-
-
 function ScreenHeader({ title, onBack, onHome }: { title: string; onBack: () => void; onHome?: () => void }) {
   const { t } = useLocale();
   return (
@@ -609,6 +512,8 @@ export default function TelegramAppPage() {
   const [tuStep, setTuStep] = useState(1); // T1: bosqichли to'ldirish
   const [tuVerifying, setTuVerifying] = useState(false);
   const [tuIdConfirm, setTuIdConfirm] = useState(false);
+  // Kassadan topilgan o'yinchi ismi (bo'sh — tekshirib bo'lmadi, ID qo'lda tasdiqlangan).
+  const [tuPlayerName, setTuPlayerName] = useState("");
 
   // Withdraw form
   const [wdPlatform, setWdPlatform] = useState(PLATFORMS[0]);
@@ -983,21 +888,19 @@ export default function TelegramAppPage() {
     const platform = tuPlatform === "Boshqa" ? tuCustomPlatform.trim() : tuPlatform;
     if (!platform || !tuAccountId.trim()) { setError(t("tg.ePlatformId")); return; }
     setTuVerifying(true);
+    setTuPlayerName("");
     try {
-      const res = await fetch("/api/telegram/miniapp/verify-player", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: getInitData(), accountId: tuAccountId.trim() }),
-      });
-      const d = await res.json();
-      if (!res.ok || d.error) {
-        if (d.error === "not_configured") {
-          setTuIdConfirm(true);
-          return;
-        }
-        setError(d.error === "not_found" ? t("tg.eIdNotFound2") : t("tg.eVerify"));
-        return;
+      // Pul yechish bilan bir xil talqin (PlayerVerify.tsx). Avval bu yerda
+      // javobdagi playerName o'qilmay, faqat setTuStep(2) qilinardi.
+      const r = await verifyPlayerId(getInitData(), tuAccountId);
+      if (r.kind === "found") {
+        setTuPlayerName(r.name);
+        setTuStep(2);
+      } else if (r.kind === "unverified") {
+        setTuIdConfirm(true);
+      } else {
+        setError(r.kind === "not_found" ? t("tg.eIdNotFound2") : t("tg.eVerify"));
       }
-      setTuStep(2);
     } finally {
       setTuVerifying(false);
     }
@@ -2067,6 +1970,7 @@ export default function TelegramAppPage() {
 
           {tuStep === 2 && !tuNeedsFullName && (
             <div>
+              <PlayerNameNotice name={tuPlayerName} />
               <div className="mb-3.5">
                 <label className="block text-[12px] text-[#93a5ba] mb-1.5">{t("tg.sum")}</label>
                 <input className={inputCls} type="number" min={1} placeholder={t("tg.phSum")} value={tuAmount} onChange={(e) => setTuAmount(e.target.value)} />

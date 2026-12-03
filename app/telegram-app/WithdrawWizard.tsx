@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { verifyPlayerId, PlayerNameNotice } from "./components/PlayerVerify";
 import { Loader2, CheckCircle2, ShieldCheck, AlertTriangle, ChevronRight } from "lucide-react";
 
 // W2: bosqichли pul yechish — YANGI tartib (W2.1): ID -> summa -> REKVIZIT
@@ -57,24 +58,18 @@ export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls }: { g
     if (!realPlatform || !accountId.trim()) { setError(t("wz.ePlatformId")); return; }
     setBusy(true);
     try {
-      const res = await fetch("/api/telegram/miniapp/verify-player", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: getInitData(), accountId: accountId.trim() }),
-      });
-      const d = await res.json();
-      if (!res.ok || d.error) {
-        // Ism tekshirib bo'lmadi (sozlanmagan / kassa javob bermadi / javobda
-        // ism yo'q) — bloklamaymiz, ID ni qo'lda tasdiqlash oqimiga o'tamiz.
-        if (d.error === "not_configured" || d.error === "unavailable" || d.error === "no_name") {
-          setConfirmId(true);
-          return;
-        }
-        setError(d.error === "not_found" ? t("wz.eIdNotFound") : t("wz.eVerify"));
-        return;
+      // Umumiy talqin (PlayerVerify.tsx) — to'ldirish oqimi bilan bir xil.
+      const r = await verifyPlayerId(getInitData(), accountId);
+      if (r.kind === "found") {
+        setPlayerName(r.name);
+        setRecipient(r.name);
+        setStep(2);
+      } else if (r.kind === "unverified") {
+        // Ism tekshirib bo'lmadi — bloklamaymiz, ID qo'lda tasdiqlanadi.
+        setConfirmId(true);
+      } else {
+        setError(r.kind === "not_found" ? t("wz.eIdNotFound") : t("wz.eVerify"));
       }
-      setPlayerName(d.playerName ?? "");
-      setRecipient(d.playerName ?? "");
-      setStep(2);
     } finally {
       setBusy(false);
     }
@@ -210,7 +205,7 @@ export function WithdrawWizard({ getInitData, onDone, inputCls, buttonCls }: { g
 
       {step === 2 && !needsFullName && (
         <div>
-          {playerName && <div className="flex items-center gap-2 mb-3 text-[13px] text-[var(--em)]"><CheckCircle2 size={15} /> {t("wz.player")} <b>{playerName}</b></div>}
+          <PlayerNameNotice name={playerName} />
           <label className="block text-[12px] text-[var(--ink-2)] mb-1.5">{t("tg.sum")}</label>
           <input className={`${inputCls} mb-2`} type="number" min={1} placeholder={t("tg.phSum")} value={amount} onChange={(e) => setAmount(e.target.value)} />
           {error && <p className="text-[12px] text-[var(--red)] mb-2">{error}</p>}
