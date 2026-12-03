@@ -15,6 +15,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useDelayedFlag } from "@/lib/ui/appear";
 import { toast } from "@/lib/ui/toast";
 import { useConfirm } from "@/lib/ui/useConfirm";
+import { SupportCustomerCard } from "./SupportCustomerCard";
 
 type SupportThread = {
   customer_id: string; phone: string; full_name: string | null; last_message: string | null; last_image: boolean; last_at: string;
@@ -485,6 +486,9 @@ function SupportThreadView({ thread, currentUserId, onBack, onArchived, active =
           <span className="text-[10.5px] text-accent">🔵 {t("sup.youAnswering")}</span>
         </div>
       ) : null}
+
+      {/* Mijoz kartasi: holat, blok (sababi faqat ruxsatli xodimga), buyurtmalar */}
+      <SupportCustomerCard customerId={thread.customer_id} />
 
       {/* Desktopda xabar ustuni cheksiz cho'zilmasin — markazlashgan ustun. */}
       <div className="flex-1 flex flex-col min-h-0 w-full max-w-3xl mx-auto">

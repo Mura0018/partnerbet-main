@@ -4,6 +4,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import React, { useEffect, useMemo, useState } from "react";
 import { TrendingUp, TrendingDown, Wallet, ArrowDownToLine, ArrowUpFromLine, Percent, Gift, Banknote, Download, Loader2, BarChart3 } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { DecisionsJournal } from "./DecisionsJournal";
 
 type Metrics = {
   topupVolume: number; withdrawVolume: number;
@@ -251,6 +252,9 @@ export default function ReportsManager() {
           </div>
         </>
       )}
+
+      {/* Qarorlar jurnali (profil tasdiqlash) — customers.verify / customers.manage */}
+      <DecisionsJournal />
     </div>
   );
 }

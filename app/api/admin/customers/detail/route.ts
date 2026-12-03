@@ -58,6 +58,13 @@ export async function GET(req: NextRequest) {
     const { data: vs, error: vsErr } = await admin.from("customers").select("verification_status, verified_at").eq("id", id).maybeSingle();
     if (!vsErr) verificationStatus = (vs as any)?.verification_status ?? null;
   }
+  // Yashirilganmi (belgi uchun).
+  let isHidden = false;
+  {
+    const { data: h, error: hErr } = await admin.from("customers").select("is_hidden").eq("id", id).maybeSingle();
+    if (!hErr) isHidden = (h as any)?.is_hidden === true;
+  }
+
   // Eng so'nggi arizadagi API ismi (ismni tahrirlashda ma'lumot uchun ko'rinadi).
   let latestApiName: string | null = null;
   {
@@ -109,6 +116,7 @@ export async function GET(req: NextRequest) {
       verificationStatus,
       moneyBlock,
       latestApiName,
+      isHidden,
       nameOverride: (c as any).name_override_by
         ? { by: nameOverrideByName, at: (c as any).name_override_at, reason: (c as any).name_override_reason }
         : null,
