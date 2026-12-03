@@ -29,11 +29,14 @@ export async function resolveCustomerContext(initData: string): Promise<Customer
     partnerActive = (p as any)?.status === "active";
   }
 
-  const { data: customer } = await admin
+  const { data: customer, error: custErr } = await admin
     .from("customers")
     .select("id, telegram_id, partner_id, full_name, phone")
     .eq("telegram_id", ctx.telegramId)
     .maybeSingle();
+  // Baza xatosi avval jim "ro'yxatdan o'tmagan" (401) bo'lib ko'rinardi —
+  // endi sabab log'da (maxfiy ma'lumotsiz). Javob xatti-harakati o'zgarmaydi.
+  if (custErr) console.error("[resolveCustomer] mijoz o'qilmadi:", custErr.code, custErr.message);
 
   // Hamkor app'ida bloklanadi: (a) hamkor faol emas (suspended/pending), yoki
   // (b) begona mijoz (boshqa "uy"ga tegishli).

@@ -39,7 +39,8 @@ export async function GET(req: NextRequest) {
   let cardLast4: string | null = null;
   let hasCard = false;
   try {
-    const { data: card } = await admin.from("promo_cards").select("card_code").eq("customer_id", customerId).eq("status", "assigned").maybeSingle();
+    const { data: card, error: cardErr } = await admin.from("promo_cards").select("card_code").eq("customer_id", customerId).eq("status", "assigned").maybeSingle();
+    if (cardErr) console.warn("[promo/stats] karta o'qilmadi:", cardErr.code, cardErr.message);
     if ((card as any)?.card_code) {
       hasCard = true;
       const code = String((card as any).card_code);

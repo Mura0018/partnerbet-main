@@ -215,10 +215,13 @@ export async function POST(req: NextRequest) {
   try {
     const cashdeskId = await resolveOrderCashdesk(ownerOperatorId);
     if (cashdeskId) {
-      await supabase.from("telegram_orders").update({ cashdesk_id: cashdeskId }).eq("id", order.id);
+      // Supabase xatoni TASHLAMAYDI — qaytarilgan error tekshirilmasa, kassa
+      // biriktirilmay qolishi jim o'tardi (depozit standart kassaga ketadi).
+      const { error: cdErr } = await supabase.from("telegram_orders").update({ cashdesk_id: cashdeskId }).eq("id", order.id);
+      if (cdErr) console.error("[miniapp/orders] kassa biriktirilmadi:", cdErr.code, cdErr.message);
     }
-  } catch {
-    /* kassa biriktirish best-effort */
+  } catch (e) {
+    console.error("[miniapp/orders] kassa tanlash yiqildi:", (e as Error)?.message ?? "");
   }
 
   // 4-BOSQICH: egasi bор mijoz buyurtmasiga SLA (javob berish muddati).
@@ -228,12 +231,13 @@ export async function POST(req: NextRequest) {
   if (ownerOperatorId) {
     try {
       const slaMin = await getSlaMinutes();
-      await supabase
+      const { error: slaErr } = await supabase
         .from("telegram_orders")
         .update({ sla_deadline: new Date(Date.now() + slaMin * 60000).toISOString() })
         .eq("id", order.id);
-    } catch {
-      /* SLA best-effort */
+      if (slaErr) console.error("[miniapp/orders] SLA yozilmadi:", slaErr.code, slaErr.message);
+    } catch (e) {
+      console.error("[miniapp/orders] SLA yiqildi:", (e as Error)?.message ?? "");
     }
   }
 
@@ -329,7 +333,8 @@ async function listOrders(req: NextRequest) {
   );
   const nameById = new Map<string, string>();
   if (opIds.length) {
-    const { data: profs } = await supabase.from("profiles").select("id, display_name, full_name").in("id", opIds);
+    const { data: profs, error: profErr } = await supabase.from("profiles").select("id, display_name, full_name").in("id", opIds);
+    if (profErr) console.warn("[miniapp/orders] operator ismlari o'qilmadi:", profErr.code, profErr.message);
     for (const p of profs ?? []) nameById.set(p.id, p.display_name || p.full_name || "Operator");
   }
 
@@ -339,11 +344,12 @@ async function listOrders(req: NextRequest) {
   const orderIds = (orders ?? []).map((o: any) => o.id);
   const confirmedIds = new Set<string>();
   if (orderIds.length) {
-    const { data: confirmations } = await supabase
+    const { data: confirmations, error: confErr } = await supabase
       .from("order_confirmations")
       .select("order_id")
       .in("order_id", orderIds)
       .eq("confirmed", true);
+    if (confErr) console.warn("[miniapp/orders] tasdiqlar o'qilmadi:", confErr.code, confErr.message);
     for (const c of (confirmations ?? []) as any[]) confirmedIds.add(c.order_id);
   }
 
