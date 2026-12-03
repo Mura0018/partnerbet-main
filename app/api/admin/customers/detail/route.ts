@@ -54,6 +54,13 @@ export async function GET(req: NextRequest) {
     ownerName = (op as any)?.display_name || (op as any)?.full_name || null;
   }
 
+  // 0108: tasdiqlash holati (alohida so'rov — ustun yo'q bo'lsa asosiy javob buzilmasin).
+  let verificationStatus: string | null = null;
+  {
+    const { data: vs, error: vsErr } = await admin.from("customers").select("verification_status, verified_at").eq("id", id).maybeSingle();
+    if (!vsErr) verificationStatus = (vs as any)?.verification_status ?? null;
+  }
+
   const { data: orders } = await admin
     .from("telegram_orders")
     .select("id, type, amount, status, platform, created_at")
@@ -71,6 +78,7 @@ export async function GET(req: NextRequest) {
       partnerName,
       ownerName,
       nameMismatch: pendingMismatch ?? null,
+      verificationStatus,
       nameOverride: (c as any).name_override_by
         ? { by: nameOverrideByName, at: (c as any).name_override_at, reason: (c as any).name_override_reason }
         : null,
