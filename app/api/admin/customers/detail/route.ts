@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 // Bitta mijoz + buyurtma tarixi. Parol/maxfiy maydonlar qaytarilmaydi.
 export async function GET(req: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { data: allowed } = await supabase.rpc("has_permission", { perm_key: "customers.manage" });
-  if (!allowed) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // Ko'rish: customers.manage YOKI customers.verify (lib/customers/access.ts).
+  const access = await requireCustomerAction("view");
+  if (!access.ok) return access.response;
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "invalid_request" }, { status: 400 });

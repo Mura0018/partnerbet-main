@@ -9,6 +9,7 @@ import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
 import { Select } from "@/lib/ui/Select";
 import { useConfirm } from "@/lib/ui/useConfirm";
 import { VerificationSection } from "./VerificationSection";
+import { usePermission } from "@/lib/auth/permissions";
 
 type Row = { id: string; full_name: string | null; phone: string; created_at: string; partnerName: string | null; orderCount: number; nameMismatchPending: boolean; verificationStatus?: string | null };
 type Partner = { id: string; name: string };
@@ -53,6 +54,10 @@ export default function CustomersManager() {
   // 0108: profil tasdiqlash holati filtri (ism nomuvofiqligi filtridan alohida).
   const [verificationFilter, setVerificationFilter] = useState("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // O'zgartiruvchi amallar (yashirish va h.k.) FAQAT customers.manage —
+  // faqat customers.verify bor xodim ro'yxat/qidiruv/batafsil/tasdiqlashni
+  // ko'radi. Server ham alohida tekshiradi (lib/customers/access.ts).
+  const canManage = usePermission("customers.manage") === true;
   const [busy, setBusy] = useState(false);
 
   // W1.4: sabab (majburiy) + yuborilmoqda holati — "Ismni tasdiqlash" uchun.
@@ -188,7 +193,7 @@ export default function CustomersManager() {
       </div>
 
       {/* Bulk amal paneli */}
-      {selectedIds.size > 0 && (
+      {canManage && selectedIds.size > 0 && (
         <div className="flex items-center justify-between gap-3 mb-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-2.5">
           <span className="text-[13px] font-medium">{t("cus.selected", { n: selectedIds.size })}</span>
           {showHidden ? (
@@ -207,7 +212,7 @@ export default function CustomersManager() {
         <table className="w-full min-w-[640px] text-[13px]">
           <thead className="bg-white/[0.03] text-[11px] text-muted uppercase tracking-wide">
             <tr>
-              <th className="w-10 px-3 py-3"><input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-accent" aria-label={t("cus.selectAll")} /></th>
+              {canManage && <th className="w-10 px-3 py-3"><input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-accent" aria-label={t("cus.selectAll")} /></th>}
               <th className="text-left px-4 py-3 font-medium">{t("cus.colName")}</th>
               <th className="text-left px-4 py-3 font-medium">{t("cus.colPhone")}</th>
               <th className="text-left px-4 py-3 font-medium">{t("cus.colBelongs")}</th>
@@ -217,14 +222,16 @@ export default function CustomersManager() {
           </thead>
           <tbody className="divide-y divide-subtle">
             {loading ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">{t("cus.loading")}</td></tr>
+              <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-muted">{t("cus.loading")}</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">{t("cus.notFound")}</td></tr>
+              <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-muted">{t("cus.notFound")}</td></tr>
             ) : rows.map((c) => (
               <tr key={c.id} onClick={() => openDetail(c.id)} className="cursor-pointer hover:bg-white/[0.03]">
-                <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                  <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="accent-accent" aria-label={t("cus.selectOne")} />
-                </td>
+                {canManage && (
+                  <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="accent-accent" aria-label={t("cus.selectOne")} />
+                  </td>
+                )}
                 <td className="px-4 py-3 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     {c.full_name || "—"}

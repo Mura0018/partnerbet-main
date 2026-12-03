@@ -83,3 +83,23 @@ export function Can({ permission, children }: { permission: string; children: Re
   if (!allowed) return null;
   return <>{children}</>;
 }
+
+// Bir nechta ruxsatdan BIRI yetarli (masalan /admin/customers:
+// customers.manage YOKI customers.verify). Faqat UX — server/middleware
+// baribir alohida tekshiradi.
+export function CanAny({ permissions, children }: { permissions: string[]; children: React.ReactNode }) {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const key = permissions.join("|");
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const supabase = createClient();
+      const results = await Promise.all(permissions.map((p) => supabase.rpc("has_permission", { perm_key: p })));
+      if (!cancelled) setAllowed(results.some((r) => !!r.data));
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!allowed) return null;
+  return <>{children}</>;
+}

@@ -1,23 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { createAdminClient } from "@/lib/supabaseAdmin";
+import { requireCustomerAction } from "@/lib/customers/accessServer";
 
 const PAGE_SIZE = 50;
 
-async function requireCustomersManage() {
-  const supabase = await createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { ok: false as const, status: 401 };
-  const { data: allowed } = await supabase.rpc("has_permission", { perm_key: "customers.manage" });
-  if (!allowed) return { ok: false as const, status: 403 };
-  return { ok: true as const };
-}
 
 // Mijozlar ro'yxati (sahifalash, qidiruv, hamkor filtri). Maxfiy maydonlar
 // (password_hash) HECH QACHON qaytarilmaydi.
 export async function GET(req: NextRequest) {
-  const check = await requireCustomersManage();
-  if (!check.ok) return NextResponse.json({ error: "forbidden" }, { status: check.status });
+  // Ko'rish: customers.manage YOKI customers.verify (lib/customers/access.ts).
+  const access = await requireCustomerAction("view");
+  if (!access.ok) return access.response;
 
   const sp = req.nextUrl.searchParams;
   // PostgREST or() sintaksisini buzmaslik/injection uchun tozalaymiz.
