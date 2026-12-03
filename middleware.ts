@@ -35,6 +35,9 @@ const ROUTE_PERMISSIONS: { prefix: string; permission: string | string[] }[] = [
   { prefix: "/admin/operator-rating", permission: "operators.oversight" },
   { prefix: "/admin/staff-monitor", permission: "operators.oversight" },
   { prefix: "/admin/reports", permission: "reports.view" },
+  // Menyudagi ruxsatning AYNAN o'zi (layout NAV_GROUPS) — menyu va middleware mos.
+  { prefix: "/admin/cards", permission: "cards.manage" },
+  { prefix: "/admin/cashier", permission: "telegram_orders.manage" },
   { prefix: "/admin/security-log", permission: "security.manage" },
 ];
 

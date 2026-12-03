@@ -6,16 +6,23 @@ import { ClipboardCheck, Loader2 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { formatDateTime } from "@/lib/format";
 import { useSiteTimezone } from "@/lib/site/SiteTimezoneProvider";
+import { usePermission } from "@/lib/auth/permissions";
 
 // =========================================================
 // Qarorlar jurnali — "Hisobotlar" ichidagi bo'lim (yangi menyu bandi yo'q).
-// Ruxsat: customers.verify YOKI customers.manage (API 403 bo'lsa bo'lim
-// umuman chizilmaydi). Skrinshot bu yerda KO'RSATILMAYDI.
+// Ruxsat: FAQAT customers.manage (admin, super_admin). Ruxsat yo'q xodimga
+// bo'lim umuman ko'rinmaydi va so'rov ham yuborilmaydi; server ham alohida
+// tekshiradi (403). Skrinshot bu yerda KO'RSATILMAYDI.
+export function DecisionsJournal() {
+  const allowed = usePermission("customers.manage");
+  if (allowed !== true) return null;
+  return <DecisionsJournalInner />;
+}
 // =========================================================
 
 type Row = { id: string; at: string; customerId: string; customerName: string | null; customerPhone: string | null; decision: string; category: string | null; reviewer: string | null; reason: string | null };
 
-export function DecisionsJournal() {
+function DecisionsJournalInner() {
   const { t } = useLocale();
   const tz = useSiteTimezone();
   const [state, setState] = useState<"loading" | "ready" | "error" | "hidden">("loading");

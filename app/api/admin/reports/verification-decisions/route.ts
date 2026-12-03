@@ -5,14 +5,15 @@ import { requireCustomerAction } from "@/lib/customers/accessServer";
 // =========================================================
 // Qarorlar jurnali (Hisobotlar bo'limi ichida — yangi menyu bandi yo'q).
 //  GET ?from=<iso>&to=<iso>&reviewer=<uuid>&decision=approved|rejected&category=self|name_fixed|other_person
-//  Ruxsat: customers.verify YOKI customers.manage.
+//  Ruxsat: FAQAT customers.manage (admin, super_admin). Jurnal operatorlar
+//  qarorini nazorat qilish uchun — customers.verify (operator) bilan 403.
 //  Skrinshot / fayl yo'li bu yerda QAYTARILMAYDI.
 // =========================================================
 
 const REASON_PREVIEW = 120;
 
 export async function GET(req: NextRequest) {
-  const access = await requireCustomerAction("view");
+  const access = await requireCustomerAction("decisions_journal");
   if (!access.ok) return access.response;
 
   const sp = req.nextUrl.searchParams;

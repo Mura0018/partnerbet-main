@@ -37,6 +37,18 @@ function runAccessChecks(): number {
       assert.equal(canCustomerAction(a, NONE), false, `${a} ruxsatsizga ochiq`);
     }
   });
+  check("name-mismatch (0091 override) -> manage YOKI verify; faqat telegram_orders.manage (customers.* siz) 403", () => {
+    assert.equal(canCustomerAction("name_override", VERIFY_ONLY), true);
+    assert.equal(canCustomerAction("name_override", MANAGE), true);
+    // telegram_orders.manage customers.* xaritasida hisobga olinmaydi -> {manage:false, verify:false}
+    const ORDERS_ONLY = { manage: false, verify: false };
+    assert.equal(canCustomerAction("name_override", ORDERS_ONLY), false);
+  });
+  check("qarorlar jurnali -> FAQAT customers.manage; operator (verify) 403", () => {
+    assert.equal(canCustomerAction("decisions_journal", VERIFY_ONLY), false);
+    assert.equal(canCustomerAction("decisions_journal", MANAGE), true);
+    assert.equal(canCustomerAction("decisions_journal", NONE), false);
+  });
   check("ruxsatsiz -> hech narsa", () => {
     assert.equal(canCustomerAction("view", NONE), false);
     for (const a of MUTATIONS) assert.equal(canCustomerAction(a, NONE), false);
