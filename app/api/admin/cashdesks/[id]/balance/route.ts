@@ -43,11 +43,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error });
 
   const balance = result.data.Balance;
+  // Past qoldiq MAVJUD LIMIT ("Limit") bo'yicha — "Balance" sarflanadigan pul emas.
+  const available = result.data.Limit;
   const threshold = row.low_balance_threshold != null ? Number(row.low_balance_threshold) : null;
-  const low = isLowBalance(balance, threshold);
+  const low = isLowBalance(available, threshold);
 
   // Alert (yon ta'sir, best-effort) — xato javobni buzmaydi.
-  await handleLowBalanceAlert(admin, { id, name: row.name, balance, threshold });
+  await handleLowBalanceAlert(admin, { id, name: row.name, available, threshold });
 
   return NextResponse.json({ ok: true, balance, limit: result.data.Limit, low });
 }

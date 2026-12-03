@@ -184,8 +184,9 @@ export async function GET() {
   // ---- Jonli 1xBet chaqiruvlari (sekin bo'lishi mumkin -> timeout bilan) ----
   // Rol-aware: operator o'z kassasi (owner_operator_id) balansini ko'radi;
   // aks holda (super) — birlamchi kassa.
-  let balance: { configured: boolean; balance: number | null; limit: number | null } | null = null;
+  let balance: { configured: boolean; balance: number | null; limit: number | null; threshold?: number | null } | null = null;
   let deskName: string | null = null;
+  let deskThreshold: number | null = null; // past qoldiq chegarasi (MAVJUD LIMIT bilan solishtiriladi)
   if (canManageOrders) {
     let ownCreds = null;
     try {
@@ -193,6 +194,7 @@ export async function GET() {
       const mine = desks.find((d) => d.is_active && (d as any).owner_operator_id === user.id);
       if (mine) {
         deskName = mine.name;
+        deskThreshold = mine.low_balance_threshold != null ? Number(mine.low_balance_threshold) : null;
         ownCreds = await getCashdeskCredsById(mine.id);
       }
     } catch {
@@ -204,7 +206,7 @@ export async function GET() {
           const creds = ownCreds ?? (await getDefaultCashdeskCreds());
           const r = await getCashdeskBalance(creds ?? undefined);
           if (!r.ok) return { configured: r.error !== "not_configured", balance: null, limit: null };
-          return { configured: true, balance: r.data.Balance, limit: r.data.Limit };
+          return { configured: true, balance: r.data.Balance, limit: r.data.Limit, threshold: deskThreshold };
         } catch {
           return { configured: false, balance: null, limit: null };
         }
@@ -225,8 +227,9 @@ export async function GET() {
               const creds = await getCashdeskCredsById(d.id);
               if (!creds) return false;
               const r = await getCashdeskBalance(creds);
-              if (!r.ok || r.data.Balance == null) return false;
-              return Number(r.data.Balance) < Number(d.low_balance_threshold);
+              // Past qoldiq MAVJUD LIMIT ("Limit") bo'yicha — "Balance" sarflanadigan pul emas.
+              if (!r.ok || r.data.Limit == null) return false;
+              return Number(r.data.Limit) < Number(d.low_balance_threshold);
             }),
           );
           return results.filter((x) => x.status === "fulfilled" && x.value).length;

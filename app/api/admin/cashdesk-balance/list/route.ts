@@ -19,7 +19,7 @@ import { isLowBalance } from "@/lib/cashdesk/lowBalanceAlert";
 // =========================================================
 
 type DeskRow = { id: string; name: string; region: string | null; low_balance_threshold: number | null; is_active: boolean };
-type SnapRow = { ok: boolean; balance: number | null; taken_at: string };
+type SnapRow = { ok: boolean; balance: number | null; credit_limit: number | null; taken_at: string };
 
 export async function GET() {
   const supabase = await createServerSupabaseClient();
@@ -59,7 +59,7 @@ export async function GET() {
       try {
         const { data: l } = await admin
           .from("cashdesk_balance_snapshots")
-          .select("ok, balance, taken_at")
+          .select("ok, balance, credit_limit, taken_at")
           .eq("cashdesk_id", d.id)
           .order("taken_at", { ascending: false })
           .limit(1)
@@ -70,7 +70,7 @@ export async function GET() {
         } else if (latest) {
           const { data: g } = await admin
             .from("cashdesk_balance_snapshots")
-            .select("ok, balance, taken_at")
+            .select("ok, balance, credit_limit, taken_at")
             .eq("cashdesk_id", d.id)
             .eq("ok", true)
             .order("taken_at", { ascending: false })
@@ -82,6 +82,8 @@ export async function GET() {
         /* snapshot o'qilmadi — "hali tekshirilmagan" ko'rinadi */
       }
       const balance = lastGood?.balance != null ? Number(lastGood.balance) : null;
+      // Mavjud limit (API "Limit") — sarflanadigan imkoniyat; past qoldiq shu bo'yicha.
+      const available = lastGood?.credit_limit != null ? Number(lastGood.credit_limit) : null;
       return {
         id: d.id,
         name: d.name,
@@ -90,9 +92,10 @@ export async function GET() {
         checkedAt: latest?.taken_at ?? null,
         lastCheckOk: latest ? latest.ok : null,
         balance,
+        available,
         balanceAt: lastGood?.taken_at ?? null,
         // Hozirgi chegara bilan baholanadi (chegara keyin o'zgargan bo'lishi mumkin).
-        isLow: isLowBalance(balance, threshold),
+        isLow: isLowBalance(available, threshold),
       };
     })
   );

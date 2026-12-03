@@ -4,6 +4,7 @@ import { computeSign, debugAB, cashdeskConfirm, cashdeskUserAPairs, type Signatu
 import { getCashdeskSignatureSettings } from "@/lib/cashdesk/signatureSettings";
 import { createAdminClient } from "@/lib/supabaseAdmin";
 import { startTimeout } from "@/lib/net/timeout";
+import { classifyCashdeskResponse, type CashdeskCallKind } from "@/lib/cashdesk/successCheck";
 
 // =========================================================
 // CashdeskBotAPI client (partners.servcul.com) — the real 1xBet-family
@@ -62,9 +63,25 @@ async function resolveCreds(creds?: Creds): Promise<Creds | null> {
   return creds ?? (await getDefaultCashdeskCreds());
 }
 
-export type CashdeskResult<T> = { ok: true; data: T; dryRun?: boolean } | { ok: false; error: string };
+// Muvaffaqiyatsizlik turlari:
+//  - "api_rejected"       : HTTP 200, lekin Success !== true — API ANIQ rad etdi
+//                           (pul harakat qilmagan). message/messageId/response bor.
+//  - "ambiguous_response" : (faqat pul metodlari) HTTP 200, lekin Success maydoni
+//                           yo'q — natija NOMA'LUM, chaqiruvchi 'pending'da qoldiradi.
+//  - signature_error_*, request_failed, network_error, not_configured — transport.
+export type CashdeskFailure = {
+  ok: false;
+  error: string;
+  message?: string | null;
+  messageId?: number | null;
+  response?: unknown;
+};
+export type CashdeskResult<T> = { ok: true; data: T; dryRun?: boolean } | CashdeskFailure;
 
-async function call<T>(url: string, sign: string, login: string, init?: RequestInit): Promise<CashdeskResult<T>> {
+// HTTP 200 o'z-o'zidan hech narsani anglatmaydi — natija javobdagi "Success"
+// maydonida (successCheck.ts — yagona qoida, offline test bilan qoplangan).
+// Bu yerda imzo/URL/so'rov tuzilishiga TEGILMAGAN — faqat javob talqini.
+async function call<T>(url: string, sign: string, login: string, init: RequestInit | undefined, kind: CashdeskCallKind): Promise<CashdeskResult<T>> {
   try {
     const res = await fetch(url, {
       ...init,
@@ -75,8 +92,12 @@ async function call<T>(url: string, sign: string, login: string, init?: RequestI
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data) return { ok: false, error: "request_failed" };
-    if (typeof data.success === "boolean" && !data.success) {
-      return { ok: false, error: data.message || `error_${data.messageId ?? "unknown"}` };
+    const verdict = classifyCashdeskResponse(data, kind);
+    if (verdict.outcome === "rejected") {
+      return { ok: false, error: "api_rejected", message: verdict.message, messageId: verdict.messageId, response: data };
+    }
+    if (verdict.outcome === "ambiguous") {
+      return { ok: false, error: "ambiguous_response", response: data };
     }
     return { ok: true, data: data as T };
   } catch {
@@ -112,7 +133,7 @@ export async function getCashdeskBalance(
   const url = `${BASE_URL}/Cashdesk/${creds.cashdeskId}/Balance?confirm=${confirm}&dt=${encodeURIComponent(dt)}`;
   // signal ixtiyoriy (cron timeout'i uchun). Berilmasa init=undefined —
   // boshqa chaqiruvchilar uchun xatti-harakat AYNAN oldingidek.
-  return call(url, sign, creds.login, override?.signal ? { signal: override.signal } : undefined);
+  return call(url, sign, creds.login, override?.signal ? { signal: override.signal } : undefined, "read");
 }
 
 export type BalanceDiagnosis = {
@@ -209,7 +230,7 @@ export async function diagnoseCashdeskUser(
   try {
     const res = await fetch(url, { headers: { sign, login: creds.login, "Content-Type": "application/json" }, signal: tmo.signal });
     const data = await res.json().catch(() => null);
-    const ok = res.ok && data && !(typeof data.success === "boolean" && !data.success);
+    const ok = res.ok && data && classifyCashdeskResponse(data, "read").outcome === "success";
     const nameRaw = ok ? (data.name ?? data.Name ?? null) : null;
     const curRaw = ok ? (data.currencyId ?? data.CurrencyId ?? null) : null;
     return {
@@ -240,7 +261,7 @@ export async function findCashdeskPlayer(
   const confirm = confirmFor(userId, creds.hash);
 
   const url = `${BASE_URL}/Users/${userId}?confirm=${confirm}&cashdeskId=${creds.cashdeskId}`;
-  return call(url, sign, creds.login);
+  return call(url, sign, creds.login, undefined, "read");
 }
 
 // W3.5: quruq rejim (dry-run) — yoqilgan bo'lsa so'rov TO'LIQ shakllanadi
@@ -306,7 +327,7 @@ export async function cashdeskDeposit(
     return { ok: true, dryRun: true, data: { summa, success: true, messageId: null, message: "DRY_RUN — so'rov jo'natilmadi" } };
   }
 
-  return call(url, sign, creds.login, { method: "POST", body: JSON.stringify(body) });
+  return call(url, sign, creds.login, { method: "POST", body: JSON.stringify(body) }, "money");
 }
 
 export async function cashdeskPayout(
@@ -340,5 +361,5 @@ export async function cashdeskPayout(
     return { ok: true, dryRun: true, data: { summa: 0, success: true, messageId: null, message: "DRY_RUN — so'rov jo'natilmadi" } };
   }
 
-  return call(url, sign, creds.login, { method: "POST", body: JSON.stringify(body) });
+  return call(url, sign, creds.login, { method: "POST", body: JSON.stringify(body) }, "money");
 }

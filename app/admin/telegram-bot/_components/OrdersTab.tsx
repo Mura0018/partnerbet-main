@@ -382,7 +382,13 @@ function ResolveModal({ order, operatorNames, isSuperAdmin, currentUserId, onClo
         if (data.error === "not_configured") { setManualMode(true); return; }
         if (data.error === "already_in_progress") { setPayoutError(t("ord.payoutInProgress")); return; }
         if (data.error === "payout_blocked") { setPayoutError(t("ord.payoutBlocked")); setBlockedWarning({ reason: data.reason, until: data.until }); return; }
-        if (data.error === "code_invalid") { setPayoutError(t("ord.payoutCodeInvalid")); setPayoutState("none"); return; }
+        if (data.error === "code_invalid") {
+          // Operator uchun kassa javobi to'liq (Message + MessageId) — yashirilmaydi.
+          const detail = data.apiMessage || data.apiMessageId != null ? ` ${t("ord.cd_apiRejected", { msg: data.apiMessage ?? "—", id: data.apiMessageId ?? "—" })}` : "";
+          setPayoutError(`${t("ord.payoutCodeInvalid")}${detail}`);
+          setPayoutState("none");
+          return;
+        }
         if (data.payoutStatus === "pending") { setPayoutError(t("ord.payoutCheckStatus")); setPayoutState("pending"); return; }
         if (data.payoutStatus === "failed") {
           if (!CASHDESK_ERROR_LABELS[data.error]) console.error("[orders] payout xatosi:", data.error);
@@ -417,9 +423,19 @@ function ResolveModal({ order, operatorNames, isSuperAdmin, currentUserId, onClo
         if (data.error === "timeout_check_status") { setApiError(t("ord.depositCheckStatus")); setDepositState("pending"); return; }
         if (data.error === "deposit_in_progress") { setApiError(t("ord.depositInProgress")); if (data.depositStatus) setDepositState(data.depositStatus); return; }
         if (data.error === "dry_run_active") { setApiError(t("ord.dryRunActive")); return; }
+        if (data.error === "insufficient_cashdesk_limit") {
+          setApiError(t("ord.insufficientLimit", { available: Number(data.available).toLocaleString("ru-RU"), amount: Number(data.amount).toLocaleString("ru-RU") }));
+          return;
+        }
         if (data.error === "cashdesk_failed") {
-          if (!CASHDESK_ERROR_LABELS[data.detail]) console.error("[orders] kassa xatosi:", data.detail);
-          setApiError(CASHDESK_ERROR_LABELS[data.detail] ?? t("ord.cd_error"));
+          if (data.depositStatus) setDepositState(data.depositStatus);
+          if (data.detail === "api_rejected") {
+            // Kassa HTTP 200 bilan ANIQ rad etdi (Success:false) — operatorga to'liq sabab.
+            setApiError(t("ord.cd_apiRejected", { msg: data.apiMessage ?? "—", id: data.apiMessageId ?? "—" }));
+          } else {
+            if (!CASHDESK_ERROR_LABELS[data.detail]) console.error("[orders] kassa xatosi:", data.detail);
+            setApiError(CASHDESK_ERROR_LABELS[data.detail] ?? t("ord.cd_error"));
+          }
         } else if (data.error === "reason_required") {
           setApiError(t("ord.reasonRequired"));
         } else {
@@ -756,14 +772,15 @@ function CashdeskBalanceBadge() {
 
   return (
     <Appear>
-    <div className="mb-4 rounded-lg glass-card px-3.5 py-2.5 text-[12px] flex items-center gap-4">
-      <span className="text-muted">{t("ord.cdBalance")}</span>
-      <span className="font-semibold">{state.balance != null ? Number(state.balance).toLocaleString("ru-RU") : "—"}</span>
-      {state.limit != null && (
-        <>
-          <span className="text-muted">{t("ord.limitLabel")}</span>
-          <span className="font-semibold">{Number(state.limit).toLocaleString("ru-RU")}</span>
-        </>
+    <div className="mb-4 rounded-lg glass-card px-3.5 py-2.5 flex items-baseline gap-x-4 gap-y-1 flex-wrap">
+      {/* Asosiy — MAVJUD limit (depozit shundan oshsa rad etiladi). API "Balance"
+          sarflanadigan pul emas — kichik, ikkinchi darajali, boshqa nom bilan. */}
+      <span className="text-[12px] text-muted">{t("ord.cdAvailable")}</span>
+      <span className="text-[16px] font-bold text-white">{state.limit != null ? Number(state.limit).toLocaleString("ru-RU") : "—"}</span>
+      {state.balance != null && (
+        <span className="text-[11px] text-muted">
+          {t("ord.cdApiAccount")} {Number(state.balance).toLocaleString("ru-RU")}
+        </span>
       )}
     </div>
     </Appear>
